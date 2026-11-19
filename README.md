@@ -20,7 +20,7 @@ npm run build      # type-check + production build
 npm run lint       # oxlint
 ```
 
-You are signed in automatically as a demo user. After signing out, any email plus a 6+ character password signs you back in. Data lives in your browser's `localStorage`. To start over, open the user menu at the bottom of the sidebar and choose **Reset demo data**.
+Sign in with a Supabase account that an admin has approved (see Phase 2 below). Records live in Supabase. For a fully offline demo, switch `src/lib/auth/index.ts` back to `createMockAuth()` and `src/lib/data/index.ts` back to `createMockRepository()`: a demo user is signed in automatically, data lives in `localStorage`, and **Reset demo data** in the user menu restores the samples.
 
 ## Architecture
 
@@ -79,7 +79,7 @@ interface Repository {
 
 ### 4. Auth behind an interface
 
-`src/lib/auth/types.ts` defines `AuthService` (`signIn`, `signOut`, `getSession`, `onChange`). `mockAuth.ts` auto-signs-in a demo user. `RequireAuth` guards every route except `/login`, and signing out clears the query cache.
+`src/lib/auth/types.ts` defines `AuthService` (`signIn`, `signOut`, `getSession`, `refresh`, `sendPasswordReset`, `updatePassword`, `linkError`, `onChange`). `supabaseAuth.ts` is the live implementation; `mockAuth.ts` auto-signs-in a demo user. `RequireAuth` guards every route except `/login` and `/set-password`: signed-out users go to `/login`, users arriving from an invite or reset link go to `/set-password`, and signed-in users without approval see `AccessPending`. Signing out clears the query cache.
 
 ### Record pages: edit with a live preview, or read
 
@@ -115,7 +115,8 @@ src/
   lib/
     schema/       types, field builders, sections registry, helpers
     data/         repository interface, mockRepository, seed, index (the swap point)
-    auth/         AuthService interface, mockAuth, index (the swap point)
+    auth/         AuthService interface, supabaseAuth, mockAuth, index (the swap point)
+    supabase/     client.ts: the shared browser client (phase 2; used only by lib/data and lib/auth)
     status.ts     status → color mapping
     format.ts     number/date/url formatters
   styles/         globals.css design tokens
@@ -142,20 +143,25 @@ The sidebar link, routes `/<key>` and `/<key>/<id>`, table, board, record page a
 
 The `.env` already holds `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` (typed in `src/types/env.d.ts`). Only the publishable key may be used in the browser.
 
-1. **Schema.** Generate migrations from the registry. For each section, create a table named `section.table` with `id uuid primary key default gen_random_uuid()`, `title text not null`, and `created_at`/`updated_at timestamptz`.
-   - `select` → `text` with a `check (col in (...))` constraint, or an enum
-   - `multiselect` → `text[]`
-   - single relation → `<name>_id uuid references <target> on delete set null`
+1. **Schema (done).** `supabase/migrations/…_init_schema.sql` was generated from the registry: one table per section (`section.table`) with `id uuid`, `title text not null default 'Untitled'`, `created_at`/`updated_at` (kept current by a trigger).
+   - `select` → `text` with a `check (col in (...))` constraint; the status field defaults to its first option
+   - `multiselect` → `text[] not null default '{}'`, checked against the options
+   - `number` → `numeric`; `checkbox` → `boolean not null default false`; `rating` → `smallint` 1–5
+   - single relation → `<name>_id uuid references <target> on delete set null`, indexed
    - many relation → junction table `<table>_<name>(<table>_id, <target>_id)` with `on delete cascade`
-   - `formula` → `generated always as (<field.sql>) stored`
-   - enable RLS on every table and add policies
+   - `formula` → `numeric generated always as (<field.sql>) stored` (read-only: never send it in writes)
+   - **Access:** RLS on every table, `anon` revoked. A signed-in user can read and write everything only if their account has `app_metadata.team_member = true`; everyone else sees no rows. Approve someone in the SQL editor, then have them sign in again:
+     ```sql
+     update auth.users set raw_app_meta_data = raw_app_meta_data || '{"team_member": true}' where email = 'person@example.com';
+     ```
+   - A registry change needs a new migration: `npx supabase migration new <name>`. Apply with `npx supabase link` then `npx supabase db push`.
 2. **Repository.** Write `src/lib/data/supabaseRepository.ts` implementing `Repository`:
    - `list`: select the columns and aggregate junction ids back into `string[]`, so rows keep the same shape
    - `save`: insert or update the scalar columns, then sync junction rows for any many-relation in `values`
    - `remove`: delete the row; the FKs and cascades handle the rest
    - `lookup`: `select id, title`
    - leave `resetDemoData` undefined, which hides the menu item
-3. **Auth.** Write `src/lib/auth/supabaseAuth.ts` implementing `AuthService` with `signInWithPassword`, `signOut`, `getSession` and `onAuthStateChange`. Remove `DEMO_USER` and the demo hint from `pages/Login.tsx`.
-4. **Swap.** Change the single export in `src/lib/data/index.ts` and in `src/lib/auth/index.ts`. Nothing under `components/` or `pages/` changes.
+3. **Auth (done, live).** `src/lib/auth/supabaseAuth.ts` handles email/password sign-in, password reset emails, and invite/reset links (which route to `/set-password`). There is no sign-up form: add people from the dashboard (Authentication → Users → Invite user), then approve them with the SQL above. In the dashboard, set Authentication → URL Configuration → Site URL to the app's URL (e.g. `http://localhost:5173`) so invite and reset links come back to the app.
+4. **Swap data (done, live).** `src/lib/data/index.ts` exports `createSupabaseRepository()`. Switch it back to `createMockRepository()` for the offline demo. Nothing under `components/` or `pages/` changes.
 
 Out of scope for phase 1: real auth, file uploads (assets keep a `link`), Notion import, scheduling and automation, AI generation, multi-user.

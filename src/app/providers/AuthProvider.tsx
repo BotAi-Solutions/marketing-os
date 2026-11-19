@@ -29,7 +29,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   return (
     <AuthContext
-      value={{ session, loading, signIn: (email, password) => auth.signIn(email, password), signOut: () => auth.signOut() }}
+      value={{
+        session,
+        loading,
+        signIn: auth.signIn,
+        signOut: auth.signOut,
+        refresh: auth.refresh,
+        sendPasswordReset: auth.sendPasswordReset,
+        updatePassword: auth.updatePassword,
+        linkError: auth.linkError,
+      }}
     >
       {children}
     </AuthContext>

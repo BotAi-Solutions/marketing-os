@@ -1,8 +1,7 @@
-// The one place that picks the auth backend; phase 2 swaps this export for Supabase Auth.
-import { createMockAuth } from '@/lib/auth/mockAuth'
+// The one place that picks the auth backend: Supabase Auth (createMockAuth from mockAuth.ts is the offline demo).
+import { createSupabaseAuth } from '@/lib/auth/supabaseAuth'
 import type { AuthService } from '@/lib/auth/types'
 
 export type { AuthService, Session, User } from '@/lib/auth/types'
-export { DEMO_USER } from '@/lib/auth/mockAuth'
 
-export const auth: AuthService = createMockAuth()
+export const auth: AuthService = createSupabaseAuth()
