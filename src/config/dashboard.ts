@@ -17,7 +17,7 @@ export const CHECKLIST: { section: string; target: number }[] = [
   { section: 'metrics', target: 1 },
 ]
 
-export const CONTENT_SECTIONS = ['linkedin-posts', 'blogs', 'website-content', 'landing-pages'] as const
+export const CONTENT_SECTIONS = ['linkedin-posts', 'short-videos', 'blogs', 'website-content', 'landing-pages'] as const
 
 const done = new Set<string>(CONTENT_DONE)
 
@@ -37,7 +37,7 @@ export const KPIS: KpiDef[] = [
     label: 'Content in pipeline',
     sections: CONTENT_SECTIONS,
     matches: (s) => !s || !done.has(s),
-    hint: 'Posts, blogs, pages and landing pages not yet published',
+    hint: 'Posts, videos, blogs and pages not yet published',
   },
   { label: 'Proven hooks', sections: ['hooks'], matches: (s) => s === 'Proven', hint: 'Hooks that won an experiment' },
   { label: 'Ideas in inbox', sections: ['ideas'], matches: (s) => s === 'Inbox', hint: 'Waiting for triage' },

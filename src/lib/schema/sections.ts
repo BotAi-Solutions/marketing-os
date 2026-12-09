@@ -1,4 +1,4 @@
-// The registry: all 15 sections and their fields; UI, mock data and the phase 2 schema all derive from this.
+// The registry: all 16 sections and their fields; UI, mock data and the phase 2 schema all derive from this.
 import {
   check,
   date,
@@ -38,8 +38,11 @@ export const CONTENT_DONE = ['Published', 'Measuring', 'Done'] as const
 const WEBSITE_FLOW = [...CONTENT_FLOW.slice(0, -1), 'Needs refresh', 'Done']
 const FUNNEL = ['Awareness', 'Consideration', 'Decision']
 const HML = ['High', 'Medium', 'Low']
-const INDUSTRIES = ['Logistics', 'Healthcare', 'Fintech', 'SaaS', 'Retail', 'Manufacturing', 'Other']
+const INDUSTRIES = ['Logistics', 'Healthcare', 'Fintech', 'SaaS', 'Retail', 'Manufacturing', 'EdTech', 'Other']
 const AI_ASSISTED = check('ai_assisted', { label: 'AI assisted' })
+// India B2C channels (KareerNXT); the option lists are shared by every project.
+const B2C_CHANNELS = ['Instagram Reels', 'YouTube Shorts', 'WhatsApp', 'Reddit']
+const LANGUAGE = select('language', ['English', 'Hindi', 'Hinglish'])
 
 export const sections: SectionDef[] = [
   // ── Plan ─────────────────────────────────────────────
@@ -57,7 +60,9 @@ export const sections: SectionDef[] = [
     fields: [
       select('status', ['Planning', 'Active', 'Paused', 'Completed', 'Archived']),
       select('goal', ['Brand awareness', 'Lead generation', 'Demand capture', 'Event/webinar', 'Nurture'], { table: true }),
-      multi('primary_channels', ['LinkedIn', 'Website', 'Landing page', 'LinkedIn Ads', 'Google Ads', 'Email'], { table: true }),
+      multi('primary_channels', ['LinkedIn', 'Website', 'Landing page', 'LinkedIn Ads', 'Google Ads', 'Email', ...B2C_CHANNELS], {
+        table: true,
+      }),
       date('start_date', { table: true }),
       date('end_date', { table: true }),
       text('owner'),
@@ -107,7 +112,8 @@ export const sections: SectionDef[] = [
         { table: true },
       ),
       select('funnel_stage', FUNNEL, { table: true }),
-      multi('channel_fit', ['LinkedIn', 'Website', 'Landing page', 'Ads', 'Email']),
+      multi('channel_fit', ['LinkedIn', 'Website', 'Landing page', 'Ads', 'Email', ...B2C_CHANNELS]),
+      LANGUAGE,
       metric('times_used', { default: 0, table: true }),
       metric('times_won', { default: 0, table: true }),
       long('example_post'),
@@ -172,6 +178,7 @@ export const sections: SectionDef[] = [
         'Hiring/culture',
       ]),
       select('format', ['Text', 'Image', 'Carousel', 'Video', 'Poll', 'Document']),
+      LANGUAGE,
       date('publish_date', { table: true }),
       text('author'),
       url('post_url', { label: 'Post URL' }),
@@ -201,6 +208,55 @@ export const sections: SectionDef[] = [
     ],
   },
   {
+    key: 'short-videos',
+    table: 'short_videos',
+    singular: 'Short Video',
+    plural: 'Short Videos',
+    icon: 'Clapperboard',
+    group: 'Create',
+    description: 'Vertical videos for Instagram Reels and YouTube Shorts, from the first 3 seconds to measured result.',
+    titleLabel: 'Video',
+    preview: 'shortVideo',
+    statusField: 'status',
+    board: true,
+    fields: [
+      select('status', CONTENT_FLOW),
+      // One record per video; cross-posting is a multi-select and per-platform numbers go in the Metrics log.
+      multi('platforms', ['Instagram Reels', 'YouTube Shorts'], { table: true }),
+      select('format', ['Talking head', 'Voiceover + B-roll', 'Text on screen', 'Skit', 'Screen recording'], { table: true }),
+      LANGUAGE,
+      select('variant', ['A', 'B', 'C', 'D', 'Control']),
+      num('duration_seconds', { label: 'Duration (seconds)' }),
+      date('publish_date', { table: true }),
+      text('creator'),
+      url('video_url', { label: 'Video URL' }),
+      AI_ASSISTED,
+      text('hook_first_seconds', { label: 'Hook (first 3 seconds)', group: 'Content' }),
+      long('script'),
+      long('caption'),
+      text('cta', { label: 'CTA', group: 'Content' }),
+      metric('views', { table: true }),
+      metric('likes'),
+      metric('comments'),
+      metric('shares'),
+      metric('saves'),
+      metric('follows', { label: 'New follows' }),
+      metric('sign_ups', { label: 'Sign-ups' }),
+      formula(
+        'engagement_rate',
+        'percent',
+        'round((coalesce(likes, 0) + coalesce(comments, 0) + coalesce(shares, 0) + coalesce(saves, 0)) / nullif(views, 0), 4)',
+        (r) => ratio(n(r, 'likes') + n(r, 'comments') + n(r, 'shares') + n(r, 'saves'), n(r, 'views'), 4),
+        { table: true },
+      ),
+      one('campaign_id', 'campaigns'),
+      one('experiment_id', 'experiments'),
+      one('hook_id', 'hooks'),
+      many('pillars', 'pillars'),
+      many('assets', 'assets'),
+    ],
+  },
+  {
     key: 'blogs',
     table: 'blogs',
     singular: 'Blog',
@@ -224,6 +280,7 @@ export const sections: SectionDef[] = [
       ]),
       select('funnel_stage', FUNNEL),
       select('search_intent', ['Informational', 'Commercial', 'Transactional']),
+      LANGUAGE,
       text('target_keyword', { table: true }),
       date('publish_date', { table: true }),
       text('author'),
@@ -258,7 +315,16 @@ export const sections: SectionDef[] = [
       select('status', WEBSITE_FLOW),
       select(
         'content_type',
-        ['Service page', 'Industry page', 'Blog post', 'About / Company', 'Case study page', 'FAQ', 'Resource / Guide'],
+        [
+          'Service page',
+          'Industry page',
+          'Blog post',
+          'About / Company',
+          'Case study page',
+          'FAQ',
+          'Resource / Guide',
+          'Programmatic SEO page',
+        ],
         { table: true },
       ),
       select('variant', ['A', 'B', 'C', 'Control'], { table: true }),
@@ -300,7 +366,8 @@ export const sections: SectionDef[] = [
       select('status', CONTENT_FLOW),
       select('variant', ['A', 'B', 'C', 'D', 'Control'], { table: true }),
       select('platform', ['Webflow', 'Framer', 'WordPress', 'Custom code', 'Other']),
-      multi('traffic_sources', ['LinkedIn Ads', 'Google Ads', 'LinkedIn organic', 'Email', 'Direct']),
+      multi('traffic_sources', ['LinkedIn Ads', 'Google Ads', 'LinkedIn organic', 'Email', 'Direct', ...B2C_CHANNELS]),
+      LANGUAGE,
       url('live_url', { label: 'Live URL' }),
       text('owner'),
       date('publish_date'),
@@ -448,7 +515,7 @@ export const sections: SectionDef[] = [
     board: true,
     fields: [
       select('status', ['Planned', 'Running', 'Analyzing', 'Concluded', 'Abandoned']),
-      select('channel', ['LinkedIn', 'Landing page', 'Website', 'LinkedIn Ads', 'Google Ads', 'Email'], { table: true }),
+      select('channel', ['LinkedIn', 'Landing page', 'Website', 'LinkedIn Ads', 'Google Ads', 'Email', ...B2C_CHANNELS], { table: true }),
       select('variable_tested', ['Hook', 'CTA', 'Format', 'Visual', 'Headline', 'Offer', 'Audience', 'Posting time'], {
         table: true,
       }),
@@ -465,7 +532,11 @@ export const sections: SectionDef[] = [
       many('hooks', 'hooks', { label: 'Hooks tested' }),
     ],
     backlinks: [
-      { label: 'Variants', field: 'experiment_id', sections: ['linkedin-posts', 'blogs', 'website-content', 'landing-pages'] },
+      {
+        label: 'Variants',
+        field: 'experiment_id',
+        sections: ['linkedin-posts', 'short-videos', 'blogs', 'website-content', 'landing-pages'],
+      },
     ],
   },
   {
@@ -480,10 +551,20 @@ export const sections: SectionDef[] = [
     statusField: null,
     board: false,
     fields: [
-      select('channel', ['LinkedIn organic', 'LinkedIn Ads', 'Google Ads', 'Website / SEO', 'Landing page', 'Email'], {
+      select('channel', ['LinkedIn organic', 'LinkedIn Ads', 'Google Ads', 'Website / SEO', 'Landing page', 'Email', ...B2C_CHANNELS], {
         table: true,
       }),
-      select('source', ['Manual', 'LinkedIn Analytics', 'LinkedIn Campaign Manager', 'Google Ads', 'GA4', 'CRM']),
+      select('source', [
+        'Manual',
+        'LinkedIn Analytics',
+        'LinkedIn Campaign Manager',
+        'Google Ads',
+        'GA4',
+        'CRM',
+        'Instagram Insights',
+        'YouTube Studio',
+        'WhatsApp Business',
+      ]),
       date('period_start', { table: true }),
       date('period_end'),
       metric('impressions', { table: true }),
@@ -516,6 +597,7 @@ export const sections: SectionDef[] = [
       one('experiment_id', 'experiments'),
       one('landing_page_id', 'landing-pages'),
       one('linkedin_post_id', 'linkedin-posts', { label: 'LinkedIn post' }),
+      one('short_video_id', 'short-videos', { label: 'Short video' }),
       one('website_page_id', 'website-content'),
     ],
   },
@@ -540,7 +622,7 @@ export const sections: SectionDef[] = [
         { table: true },
       ),
       select('relevance', HML, { table: true }),
-      multi('industries', ['Logistics', 'Healthcare', 'Fintech', 'SaaS', 'AI / LLM', 'Software services']),
+      multi('industries', ['Logistics', 'Healthcare', 'Fintech', 'SaaS', 'AI / LLM', 'Software services', 'EdTech']),
       text('source_name'),
       url('source_url', { label: 'Source URL', table: true }),
       date('date_found', { table: true }),

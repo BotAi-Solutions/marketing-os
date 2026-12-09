@@ -1,7 +1,7 @@
 // Backend-agnostic auth contract, implemented by mockAuth and supabaseAuth.
 
-/** `approved` mirrors the server-side access flag that RLS checks; unapproved users see no data. */
-export type User = { id: string; email: string; name: string; approved: boolean }
+/** Access is per project (project membership), so the user itself carries no approval flag. */
+export type User = { id: string; email: string; name: string }
 
 /** `needsPassword` is true after an invite or reset link signs the user in without a password. */
 export type Session = { user: User; expires_at: string | null; needsPassword: boolean }
@@ -10,8 +10,6 @@ export interface AuthService {
   signIn(email: string, password: string): Promise<Session>
   signOut(): Promise<void>
   getSession(): Promise<Session | null>
-  /** Re-reads the session from the server, picking up a newly granted approval. */
-  refresh(): Promise<Session | null>
   /** Emails a link that signs the user in to choose a new password. */
   sendPasswordReset(email: string): Promise<void>
   /** Sets the signed-in user's password and clears `needsPassword`. */

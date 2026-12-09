@@ -2,6 +2,7 @@
 import {
   Building,
   ChartLine,
+  Clapperboard,
   FlaskConical,
   Globe,
   Images,
@@ -23,6 +24,7 @@ import type { IconName } from '@/lib/schema'
 const ICONS: Record<IconName, LucideIcon> = {
   Building,
   ChartLine,
+  Clapperboard,
   FlaskConical,
   Globe,
   Images,

@@ -1,8 +1,8 @@
-// Realistic demo data for every section; dates are relative to today and all relations use real seed ids.
+// Realistic B2B demo data (botai-services) for every section; dates are relative to today and all relations use real seed ids.
 import { isoDay } from '@/lib/format'
 import { defaultValue, isEditable, requireSection, type FieldValue, type Row } from '@/lib/schema'
 
-type SeedRecord = { id: string; title: string } & Record<string, FieldValue>
+export type SeedRecord = { id: string; title: string } & Record<string, FieldValue>
 
 // Stable, valid v4-shaped uuids so relations can reference each other: section number + item number.
 const uid = (section: number, item: number) =>
@@ -25,7 +25,7 @@ const R = (i: number) => uid(14, i) // research
 const X = (i: number) => uid(15, i) // prospects
 
 // Local date (YYYY-MM-DD) offset from today; negative = past.
-const day = (offset: number) => isoDay(offset)
+export const day = (offset: number) => isoDay(offset)
 
 // Builds the seed records; a function so relative dates are computed at seed time.
 function records(): Record<string, SeedRecord[]> {
@@ -266,9 +266,9 @@ function metrics(): SeedRecord[] {
 }
 
 // Fills defaults and timestamps so seed rows look exactly like rows created through the repository.
-export function buildSeed(): Record<string, Row[]> {
+export function toSeedRows(bySection: Record<string, SeedRecord[]>): Record<string, Row[]> {
   const out: Record<string, Row[]> = {}
-  for (const [sectionKey, list] of Object.entries(records())) {
+  for (const [sectionKey, list] of Object.entries(bySection)) {
     const fields = requireSection(sectionKey).fields.filter(isEditable)
     out[sectionKey] = list.map((record, i) => {
       const created = new Date(Date.now() - (i * 2 + 1) * 86_400_000).toISOString()
@@ -278,3 +278,5 @@ export function buildSeed(): Record<string, Row[]> {
   }
   return out
 }
+
+export const buildSeed = () => toSeedRows(records())

@@ -34,7 +34,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         loading,
         signIn: auth.signIn,
         signOut: auth.signOut,
-        refresh: auth.refresh,
         sendPasswordReset: auth.sendPasswordReset,
         updatePassword: auth.updatePassword,
         linkError: auth.linkError,

@@ -1,4 +1,4 @@
-// Display formatters for numbers, money, percentages, dates and URLs.
+// Display formatters for numbers, money, percentages, dates, URLs and name initials.
 
 const numberFmt = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 })
 const compactFmt = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 })
@@ -30,6 +30,16 @@ export function shortUrl(value: string, max = 32): string {
     return value.length > max ? `${value.slice(0, max - 1)}…` : value
   }
 }
+
+// Up to two initials for avatars and workspace tiles: "BotAI Services" → "BS".
+export const initials = (name: string) =>
+  name
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((w) => w[0])
+    .join('')
+    .slice(0, 2)
+    .toUpperCase()
 
 // Today's local date as YYYY-MM-DD, offset by `days`.
 export function isoDay(days = 0): string {

@@ -29,8 +29,6 @@ function toSession(session: SupabaseSession | null): Session | null {
       email,
       // user_metadata is user-editable, so it only feeds the display name, never access.
       name: typeof fullName === 'string' && fullName.trim() ? fullName.trim() : displayNameFromEmail(email),
-      // app_metadata is admin-only; RLS checks the same flag.
-      approved: user.app_metadata.team_member === true,
     },
     expires_at: session.expires_at ? new Date(session.expires_at * 1000).toISOString() : null,
     needsPassword,
@@ -56,12 +54,6 @@ export function createSupabaseAuth(): AuthService {
     async getSession() {
       // Resolves after the client has processed any email-link hash, so invite and reset sessions are included.
       const { data } = await supabase.auth.getSession()
-      return toSession(data.session)
-    },
-
-    async refresh() {
-      const { data, error } = await supabase.auth.refreshSession()
-      if (error) fail(error)
       return toSession(data.session)
     },
 

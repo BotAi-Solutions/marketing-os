@@ -1,10 +1,11 @@
-// Navigation built from the registry groups, plus the user menu (theme, reset demo data, sign out).
+// Navigation built from the registry groups, with the workspace switcher on top and the user menu (theme, reset demo data, sign out) below.
 import { ChevronsUpDown, LayoutDashboard, LogOut, Monitor, Moon, RotateCcw, Sun } from 'lucide-react'
 import { useState } from 'react'
 import { NavLink, useNavigate } from 'react-router'
 import { toast } from 'sonner'
 import { BrandMark } from '@/components/layout/BrandMark'
 import { ThemeToggle } from '@/components/layout/ThemeToggle'
+import { WorkspaceSwitcher } from '@/components/layout/WorkspaceSwitcher'
 import { SectionIcon } from '@/components/shared/SectionIcon'
 import {
   AlertDialog,
@@ -30,6 +31,7 @@ import {
 import { useAuth } from '@/hooks/useAuth'
 import { canResetDemoData, useResetDemoData } from '@/hooks/useRecords'
 import { useTheme } from '@/hooks/useTheme'
+import { initials } from '@/lib/format'
 import { SECTION_GROUPS, sectionsInGroup } from '@/lib/schema'
 import { cn } from '@/lib/utils'
 import type { Theme } from '@/types/theme'
@@ -41,20 +43,15 @@ const linkClass = ({ isActive }: { isActive: boolean }) =>
       'bg-sidebar-accent font-medium text-sidebar-accent-foreground before:absolute before:inset-y-1.5 before:-left-3 before:w-1 before:rounded-r-full before:bg-sidebar-primary [&_svg]:text-sidebar-primary [&_svg]:opacity-100',
   )
 
-const initials = (name: string) =>
-  name
-    .split(' ')
-    .map((w) => w[0])
-    .join('')
-    .slice(0, 2)
-    .toUpperCase()
-
 export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
   return (
     <div className="flex h-full flex-col bg-sidebar text-sidebar-foreground">
       <div className="flex h-14 shrink-0 items-center justify-between gap-2 pr-2 pl-4">
         <BrandMark />
         <ThemeToggle />
+      </div>
+      <div className="shrink-0 px-3 pb-2">
+        <WorkspaceSwitcher onNavigate={onNavigate} />
       </div>
       <nav aria-label="Main" className="flex-1 space-y-5 overflow-y-auto px-3 py-2">
         <NavLink to="/" end className={linkClass} onClick={onNavigate}>

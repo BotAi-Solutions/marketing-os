@@ -71,9 +71,10 @@ export type IconName =
   | 'ChartLine'
   | 'Telescope'
   | 'Building'
+  | 'Clapperboard'
 
 /** How a record is rendered in the live preview / read view; mapped to a component in the UI layer. */
-export type PreviewKind = 'document' | 'linkedin' | 'article' | 'landing' | 'caseStudy' | 'prompt'
+export type PreviewKind = 'document' | 'linkedin' | 'shortVideo' | 'article' | 'landing' | 'caseStudy' | 'prompt'
 
 /** Read-only list of records in other sections that point at this one (e.g. experiment variants). */
 export type Backlink = { label: string; field: string; sections: readonly string[] }

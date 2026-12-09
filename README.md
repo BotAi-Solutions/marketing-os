@@ -15,12 +15,12 @@ Stack: Vite, React 19, TypeScript (strict), Tailwind v4, shadcn/ui (Radix, Nova)
 
 ```bash
 npm install
-npm run dev        # http://localhost:5173
+npm run dev        # http://localhost:5173 (add -- --port 5174 if 5173 is taken)
 npm run build      # type-check + production build
 npm run lint       # oxlint
 ```
 
-Sign in with a Supabase account that an admin has approved (see Phase 2 below). Records live in Supabase. For a fully offline demo, switch `src/lib/auth/index.ts` back to `createMockAuth()` and `src/lib/data/index.ts` back to `createMockRepository()`: a demo user is signed in automatically, data lives in `localStorage`, and **Reset demo data** in the user menu restores the samples.
+Sign in with a Supabase account that an admin has added to at least one project (see Phase 2 below). Records live in Supabase. For a fully offline demo, switch `src/lib/auth/index.ts` back to `createMockAuth()` and `src/lib/data/index.ts` back to `createMockRepository()`: a demo user is signed in automatically and belongs to both projects, data lives in `localStorage` per project, and **Reset demo data** in the user menu restores the samples.
 
 ## Architecture
 
@@ -31,7 +31,7 @@ Sign in with a Supabase account that an admin has approved (see Phase 2 below). 
                  reads the registry               calls hooks only
                            │                               │
   lib/schema/sections.ts ◄─┘           hooks/useRecords.ts (React Query)
-  (15 sections, fields,                                    │
+  (16 sections, fields,                                    │
    formulas, relations)                     lib/data/index.ts → repository
                            ▲                               │
                            └──────── mockRepository.ts ◄───┘   ← phase 2: supabaseRepository.ts
@@ -63,23 +63,26 @@ The sidebar, routes, table columns (`table: true`, at most 5), record-sheet inpu
 ```ts
 // src/lib/data/repository.ts
 interface Repository {
-  list(sectionKey): Promise<Row[]>                              // formulas computed
-  save(sectionKey, id | null, values: Partial<Row>): Promise<Row> // null = create; partial updates
-  remove(sectionKey, id): Promise<void>                          // clears references elsewhere
-  lookup(sectionKey): Promise<{ id; title }[]>                   // for relation pickers
-  resetDemoData?(): Promise<void>                                // mock only
+  listProjects(): Promise<Project[]>                                         // the user's memberships; [] = not approved
+  list(projectId, sectionKey): Promise<Row[]>                                // formulas computed
+  save(projectId, sectionKey, id | null, values: Partial<Row>): Promise<Row>  // null = create; partial updates
+  remove(projectId, sectionKey, id): Promise<void>                           // clears references elsewhere
+  lookup(projectId, sectionKey): Promise<{ id; title }[]>                    // for relation pickers
+  resetDemoData?(): Promise<void>                                            // mock only
 }
 ```
 
-`src/lib/data/mockRepository.ts` keeps an in-memory store persisted to `localStorage`. It adds about 150 ms of latency so loading states are real, and it seeds from `seed.ts`. Deleting a record also nulls single relations and strips it from many-relation arrays, mirroring `on delete set null` and junction cascades. `src/lib/data/index.ts` exports the one `repository` the app uses.
+Every record call is scoped to one project (tenant): `botai-services` or `kareernxt`. `src/lib/data/mockRepository.ts` keeps one in-memory store per project, persisted to `localStorage`. It adds about 150 ms of latency so loading states are real. botai-services seeds from `seed.ts` (B2B services) and kareernxt from `seedKareernxt.ts` (India B2C EdTech: Hinglish hooks, Reels/Shorts, WhatsApp). Deleting a record also nulls single relations and strips it from many-relation arrays, mirroring `on delete set null` and junction cascades. `src/lib/data/index.ts` exports the one `repository` the app uses.
 
 ### 3. Hooks: the only door into data
 
-`src/hooks/useRecords.ts` provides `useRows`, `useSaveRow` (with optimistic updates and rollback), `useDeleteRow`, `useLookup`, plus `useManyRows` for the dashboard and backlinks. UI components never touch `localStorage` or the repository directly.
+`src/hooks/useRecords.ts` provides `useRows`, `useSaveRow` (with optimistic updates and rollback), `useDeleteRow`, `useLookup`, plus `useManyRows` for the dashboard and backlinks, and `useProjects` for memberships. Record hooks read the current project from `useWorkspace()` and key their caches by it, so switching workspaces never shows another project's rows. UI components never touch `localStorage` or the repository directly.
+
+`app/providers/WorkspaceProvider.tsx` loads the user's projects and holds the current one (remembered per browser). The **Workspace Switcher** at the top of the sidebar changes it and returns to that project's dashboard.
 
 ### 4. Auth behind an interface
 
-`src/lib/auth/types.ts` defines `AuthService` (`signIn`, `signOut`, `getSession`, `refresh`, `sendPasswordReset`, `updatePassword`, `linkError`, `onChange`). `supabaseAuth.ts` is the live implementation; `mockAuth.ts` auto-signs-in a demo user. `RequireAuth` guards every route except `/login` and `/set-password`: signed-out users go to `/login`, users arriving from an invite or reset link go to `/set-password`, and signed-in users without approval see `AccessPending`. Signing out clears the query cache.
+`src/lib/auth/types.ts` defines `AuthService` (`signIn`, `signOut`, `getSession`, `sendPasswordReset`, `updatePassword`, `linkError`, `onChange`). `supabaseAuth.ts` is the live implementation; `mockAuth.ts` auto-signs-in a demo user. `RequireAuth` guards every route except `/login` and `/set-password`: signed-out users go to `/login`, users arriving from an invite or reset link go to `/set-password`, and signed-in users who are not a member of any project see `AccessPending` (its **Check again** re-reads memberships, no sign-out needed). Signing out clears the query cache.
 
 ### Record pages: edit with a live preview, or read
 
@@ -89,7 +92,7 @@ Clicking a row or board card opens `/<section>/<id>`; **New** opens `/<section>/
 - **Read**: the content as it will ship, plus a Details sidebar with metadata and linked records.
 - The sticky header has a breadcrumb, a status picker, the Edit/Read toggle (remembered), Delete and Save (also ⌘S / Ctrl+S).
 - Unsaved edits are guarded on in-app navigation (a confirm dialog) and on browser reload or close.
-- Each section's `preview` kind in the registry picks the renderer: `linkedin` (feed post with "see more" fold), `article` (search-result snippet with length checks, then the rendered Markdown `body`), `landing` (browser-framed hero), `caseStudy`, `prompt` (with `{{variables}}` highlighted), or `document` (generic, built from fields).
+- Each section's `preview` kind in the registry picks the renderer: `linkedin` (feed post with "see more" fold), `shortVideo` (9:16 Reel/Short frame with the on-screen hook, action rail and caption, plus the script with a spoken-length check), `article` (search-result snippet with length checks, then the rendered Markdown `body`), `landing` (browser-framed hero), `caseStudy`, `prompt` (with `{{variables}}` highlighted), or `document` (generic, built from fields).
 - Markdown is rendered by a small built-in renderer that never injects HTML.
 
 ### Status colors
@@ -100,14 +103,14 @@ Clicking a row or board card opens `/<section>/<id>`; **New** opens `/<section>/
 
 ```
 src/
-  app/            App, router, RequireAuth, providers/ (Theme, Auth, QueryClient, Toaster)
-  pages/          Dashboard, SectionPage (list for all 15 sections), RecordPage (/:section/:id), Login, NotFound
+  app/            App, router, RequireAuth, providers/ (Theme, Auth, Workspace, QueryClient, Toaster)
+  pages/          Dashboard, SectionPage (list for all 16 sections), RecordPage (/:section/:id), Login, NotFound
   components/
     data/         DataTable, KanbanBoard, FieldInput, FieldDisplay, RelationPicker, RelationLinks, StatusBadge, Backlinks
     record/       RecordForm (editor column), DetailsPanel (read-mode sidebar)
-    preview/      RecordPreview → LinkedIn / Article / Landing / CaseStudy / Prompt / Document previews, Markdown
+    preview/      RecordPreview → LinkedIn / ShortVideo / Article / Landing / CaseStudy / Prompt / Document previews, Markdown
     dashboard/    FillChecklist, KpiCards, MetricsSummary, StatusBars
-    layout/       AppShell, Sidebar, BrandMark
+    layout/       AppShell, Sidebar, WorkspaceSwitcher, BrandMark
     shared/       PageHeader, States, SectionIcon, Toaster, FullPageSpinner
     ui/           shadcn/ui primitives (generated)
   config/         dashboard.ts (checklist targets, KPI rules)
@@ -150,18 +153,30 @@ The `.env` already holds `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY`
    - single relation → `<name>_id uuid references <target> on delete set null`, indexed
    - many relation → junction table `<table>_<name>(<table>_id, <target>_id)` with `on delete cascade`
    - `formula` → `numeric generated always as (<field.sql>) stored` (read-only: never send it in writes)
-   - **Access:** RLS on every table, `anon` revoked. A signed-in user can read and write everything only if their account has `app_metadata.team_member = true`; everyone else sees no rows. Approve someone in the SQL editor, then have them sign in again:
+   - **Multi-tenancy (`…_multi_tenancy.sql`):** `projects` (`botai-services`, `kareernxt`) and `project_members (project_id, user_id, role)`. Every table, junctions included, has `project_id`, and every relation is a composite foreign key on `(project_id, id)`, so a link can never cross projects, even for someone in both. `supabase/checks/multi_tenancy_isolation.sql` proves it (run it with psql inside `begin … rollback`).
+   - **India B2C (`…_india_b2c_short_videos.sql`):** Instagram Reels, YouTube Shorts, WhatsApp and Reddit in every channel list (shared by all projects), EdTech, a `language` field (English / Hindi / Hinglish), the `short_videos` section with its junctions, and `metrics_log.short_video_id`. It was generated from the registry, and the live schema was compared column by column against it.
+   - **Second Brain (`…_second_brain.sql`):** `brain_documents` holds curated product context (`feature_brief`, `roadmap`, `gtm_playbook`, `catalog_summary`) and marketing context (`campaign`, `pillar_icp`, `hook`, `idea`, `experiment`, `research`, `case_study`) per project, keyed by `(project_id, source, external_id)` so a sync can upsert repeatedly.
+     - **Vectors:** `vector(768)` from `gemini-embedding-2`. Each row records its `embedding_model`.
+     - **Stale vectors:** editing `title` or `content` without sending a new vector clears the old one.
+     - **Avoiding paid re-embeds:** `content_hash` lets the upsert skip re-embedding unchanged text.
+     - **Search:** `hybrid_search_brain(project, query_text, query_embedding, match_count, filter_source, filter_doc_types)` fuses full-text (any query word may match, ranked by `ts_rank_cd` with titles weighted above bodies) and cosine similarity (HNSW, with pgvector's iterative scan so the project filter cannot starve results) by Reciprocal Rank Fusion. Pass `query_embedding = null` for keyword-only search.
+     - **Access:** the function runs as the caller, so RLS keeps it inside the caller's projects.
+     - **Check:** `supabase/checks/second_brain_search.sql` covers search behaviour.
+     - **Switching embedding model:** re-embed every row whose `embedding_model` differs. If the size changes, alter the column and rebuild `brain_documents_embedding_idx`.
+   - **Access:** RLS on every table, `anon` revoked. A signed-in user reads and writes a row only if they are a member of its project; users cannot add memberships themselves. Approve someone in the SQL editor (takes effect on their next **Check again**, no sign-out):
      ```sql
-     update auth.users set raw_app_meta_data = raw_app_meta_data || '{"team_member": true}' where email = 'person@example.com';
+     insert into public.project_members (project_id, user_id)
+     select p.id, u.id from public.projects p, auth.users u
+     where p.slug = 'botai-services' and u.email = 'person@example.com';
      ```
-   - A registry change needs a new migration: `npx supabase migration new <name>`. Apply with `npx supabase link` then `npx supabase db push`.
+   - A registry change needs a new migration: `npx supabase migration new <name>`. Apply with `npx supabase db push --remote=<pooler connection string> --yes` (CLI v3; `--db-url` is deprecated), then rerun both scripts in `supabase/checks/` with psql inside `begin … rollback`.
 2. **Repository.** Write `src/lib/data/supabaseRepository.ts` implementing `Repository`:
    - `list`: select the columns and aggregate junction ids back into `string[]`, so rows keep the same shape
    - `save`: insert or update the scalar columns, then sync junction rows for any many-relation in `values`
    - `remove`: delete the row; the FKs and cascades handle the rest
    - `lookup`: `select id, title`
    - leave `resetDemoData` undefined, which hides the menu item
-3. **Auth (done, live).** `src/lib/auth/supabaseAuth.ts` handles email/password sign-in, password reset emails, and invite/reset links (which route to `/set-password`). There is no sign-up form: add people from the dashboard (Authentication → Users → Invite user), then approve them with the SQL above. In the dashboard, set Authentication → URL Configuration → Site URL to the app's URL (e.g. `http://localhost:5173`) so invite and reset links come back to the app.
+3. **Auth (done, live).** `src/lib/auth/supabaseAuth.ts` handles email/password sign-in, password reset emails, and invite/reset links (which route to `/set-password`). There is no sign-up form: add people from the dashboard (Authentication → Users → Invite user), then add them to a project with the SQL above. In the dashboard, set Authentication → URL Configuration → Site URL to the app's URL (e.g. `http://localhost:5174`) so invite and reset links come back to the app.
 4. **Swap data (done, live).** `src/lib/data/index.ts` exports `createSupabaseRepository()`. Switch it back to `createMockRepository()` for the offline demo. Nothing under `components/` or `pages/` changes.
 
 Out of scope for phase 1: real auth, file uploads (assets keep a `link`), Notion import, scheduling and automation, AI generation, multi-user.

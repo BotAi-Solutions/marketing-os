@@ -2,7 +2,7 @@
 import { createContext } from 'react'
 import type { AuthService, Session } from '@/lib/auth'
 
-export type AuthContextValue = Pick<AuthService, 'signIn' | 'signOut' | 'refresh' | 'sendPasswordReset' | 'updatePassword' | 'linkError'> & {
+export type AuthContextValue = Pick<AuthService, 'signIn' | 'signOut' | 'sendPasswordReset' | 'updatePassword' | 'linkError'> & {
   session: Session | null
   /** True until the first getSession() resolves. */
   loading: boolean

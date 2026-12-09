@@ -5,12 +5,15 @@ import { DocumentPreview } from '@/components/preview/DocumentPreview'
 import { LandingPreview } from '@/components/preview/LandingPreview'
 import { LinkedInPreview } from '@/components/preview/LinkedInPreview'
 import { PromptPreview } from '@/components/preview/PromptPreview'
+import { ShortVideoPreview } from '@/components/preview/ShortVideoPreview'
 import type { Row, SectionDef } from '@/lib/schema'
 
 export function RecordPreview({ section, row }: { section: SectionDef; row: Row }) {
   switch (section.preview ?? 'document') {
     case 'linkedin':
       return <LinkedInPreview row={row} />
+    case 'shortVideo':
+      return <ShortVideoPreview row={row} />
     case 'article':
       return <ArticlePreview row={row} />
     case 'landing':

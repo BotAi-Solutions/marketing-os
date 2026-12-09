@@ -5,7 +5,7 @@ import type { AuthService, Session, User } from '@/lib/auth/types'
 const STORAGE_KEY = 'botai-console:session'
 const SIGNED_OUT = 'signed-out'
 
-const DEMO_USER: User = { id: 'demo-user', email: 'demo@botai.example', name: 'Demo Marketer', approved: true }
+const DEMO_USER: User = { id: 'demo-user', email: 'demo@botai.example', name: 'Demo Marketer' }
 
 const wait = (ms = 250) => new Promise((resolve) => setTimeout(resolve, ms))
 
@@ -25,8 +25,8 @@ function write(value: string) {
   }
 }
 
-// Upgrades sessions stored before `approved` / `needsPassword` existed.
-const normalize = (session: Session): Session => ({ ...session, needsPassword: false, user: { ...session.user, approved: true } })
+// Upgrades sessions stored before `needsPassword` existed.
+const normalize = (session: Session): Session => ({ ...session, needsPassword: false })
 
 export function createMockAuth(): AuthService {
   const listeners = new Set<(session: Session | null) => void>()
@@ -65,7 +65,7 @@ export function createMockAuth(): AuthService {
       const user: User =
         cleanEmail === DEMO_USER.email
           ? DEMO_USER
-          : { id: `user-${cleanEmail}`, email: cleanEmail, name: displayNameFromEmail(cleanEmail), approved: true }
+          : { id: `user-${cleanEmail}`, email: cleanEmail, name: displayNameFromEmail(cleanEmail) }
       const session: Session = { user, expires_at: null, needsPassword: false }
       write(JSON.stringify(session))
       emit(session)
@@ -76,11 +76,6 @@ export function createMockAuth(): AuthService {
       await wait(100)
       write(SIGNED_OUT)
       emit(null)
-    },
-
-    async refresh() {
-      await wait(100)
-      return current
     },
 
     async sendPasswordReset() {
