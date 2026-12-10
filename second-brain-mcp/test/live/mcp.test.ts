@@ -68,17 +68,23 @@ after(async () => {
   await Promise.all(clients.map((c) => c.close()))
 })
 
-test('the local server offers the read tools plus the two write tools', async () => {
+test('the local server offers the read tools plus the write tools', async () => {
   const { tools } = await kareer.listTools()
   assert.deepEqual(tools.map((t) => t.name).sort(), [
     'brain_search',
     'brain_upsert',
     'list_projects',
     'marketing_create_record',
+    'marketing_create_records',
+    'marketing_dashboard',
+    'marketing_delete_record',
     'marketing_describe_section',
+    'marketing_get_file_link',
     'marketing_get_record',
     'marketing_list_records',
     'marketing_list_sections',
+    'marketing_update_record',
+    'marketing_upload_file',
   ])
 })
 

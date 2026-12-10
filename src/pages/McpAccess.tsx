@@ -1,4 +1,4 @@
-// MCP access: the server address, how to connect ChatGPT and Claude, and the user's personal tokens (create, revoke).
+// MCP access: the server address, how to connect ChatGPT and Claude, and the user's personal tokens (create with read or write access, revoke).
 import { KeyRound, Plug, Plus } from 'lucide-react'
 import { useState } from 'react'
 import { CopyField } from '@/components/mcp/CopyField'
@@ -26,7 +26,7 @@ export function McpAccess() {
       <PageHeader
         title="MCP access"
         icon={<Plug />}
-        description="Let ChatGPT, Claude and other AI apps read your Marketing OS projects over MCP. They see only what you can see, and can't change anything."
+        description="Let ChatGPT, Claude and other AI apps read and update your Marketing OS projects over MCP. They see only what you can see, and change things only with a read-and-write token."
         actions={
           <Button onClick={() => setCreating(true)}>
             <Plus /> Create token

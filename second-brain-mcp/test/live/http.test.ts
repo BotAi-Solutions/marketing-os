@@ -7,8 +7,11 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import { loadEnvFile, readSupabaseConfig } from '../../src/config.ts'
 import { createHttpApp } from '../../src/http.ts'
 import { serveNode } from '../../src/node-http.ts'
-import { createRecord } from '../../src/records.ts'
+import { createRecords } from '../../src/writes.ts'
 import type { Project } from '../../src/workspace.ts'
+
+const createRecord = async (db: SupabaseClient, project: Project, section: string, title: string, values: Record<string, unknown>) =>
+  (await createRecords(db, project, [{ section, title, values }]))[0]!
 
 loadEnvFile()
 const RUN = Math.random().toString(36).slice(2, 8)
@@ -65,12 +68,14 @@ after(async () => {
   await new Promise((resolve) => server?.close(resolve))
 })
 
-test('a signed-in user gets the six read tools and no write tools', async () => {
+test('a session token gets the read tools and no write tools', async () => {
   const { tools } = await client.listTools()
   assert.deepEqual(tools.map((t) => t.name).sort(), [
     'brain_search',
     'list_projects',
+    'marketing_dashboard',
     'marketing_describe_section',
+    'marketing_get_file_link',
     'marketing_get_record',
     'marketing_list_records',
     'marketing_list_sections',

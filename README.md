@@ -197,6 +197,7 @@ The `.env` already holds `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY`
      - **Deleting files:** always go through the Storage API (`repository.removeFiles` or the dashboard). Storage blocks SQL deletes from `storage.objects`.
    - **MCP tokens (`…_mcp_tokens*.sql`):** `mcp_tokens` holds each user's personal MCP tokens, as SHA-256 hashes only. It belongs to a user, not a project.
      - **Users:** read their own rows (never the hash or the cached session) and create or delete them. Only project members can create tokens, at most 10 each, lasting at most a year.
+     - **Permissions per token:** `scope` is `read` (the default) or `write`, and `include_prospects` (off by default) decides whether the app sees Prospects. Both are fixed when the token is created.
      - **Service role:** used only by the `mcp-auth` Edge Function, with column-limited grants. See "MCP server" below.
    - **Access:** RLS on every table, `anon` revoked. A signed-in user reads and writes a row only if they are a member of its project; users cannot add memberships themselves. Approve someone in the SQL editor (takes effect on their next **Check again**, no sign-out):
      ```sql
@@ -267,21 +268,25 @@ The MCP server lives in `second-brain-mcp/` in this repo. It is a separate npm p
   - Each call runs as the project's bot under row-level security, the same as above.
   - This repo's `.mcp.json` registers it with both projects (`SECOND_BRAIN_PROJECTS`).
 - **Remote (HTTP at `/mcp`)**, for ChatGPT, Claude and other MCP clients:
-  - **Tokens, not OAuth.** People create read-only **MCP tokens** under user menu → **MCP access** (`/settings/mcp`). The page shows each token once, with the connector URL for ChatGPT and claude.ai (`/mcp/<token>`) and a ready Claude Code command (`Authorization: Bearer <token>`).
+  - **Tokens, not OAuth.** People create **MCP tokens** under user menu → **MCP access** (`/settings/mcp`). The page shows each token once, with the connector URL for ChatGPT and claude.ai (`/mcp/<token>`) and a ready Claude Code command (`Authorization: Bearer <token>`).
+  - **Permissions.** Each token is **Read only** or **Read and write**, and may **include prospects**. Only read-and-write tokens get the tools that change data; Prospects stay hidden unless the token includes them.
   - **Who it runs as.** The `mcp-auth` Edge Function swaps a token for a session of its owner, so every call runs as that person under row-level security.
   - **Revoking.** Deleting a token in the console cuts the app off within a minute.
-- **Tools:** `list_projects`, `brain_search`, `marketing_list_sections`, `marketing_list_records`, `marketing_get_record` and `marketing_describe_section`. The local face also has `brain_upsert` and `marketing_create_record`. Remote writes and files come in later phases (see its README).
+- **Tools:** everything the console does, in 14 tools (see its README for details):
+  - **Read:** `list_projects`, `brain_search`, `marketing_dashboard`, `marketing_list_sections`, `marketing_list_records`, `marketing_get_record`, `marketing_describe_section`, `marketing_get_file_link`.
+  - **Write** (read-and-write tokens and the local face): `marketing_create_record`, `marketing_create_records` (a linked set in one call), `marketing_update_record`, `marketing_delete_record` (with title confirmation), `marketing_upload_file` (images and PDFs from a link or base64), `brain_upsert`.
 - **Registry changes:** after changing `src/lib/schema/sections.ts`, run `npm run registry` in `second-brain-mcp/` so its field checks match.
 
 ### MCP token exchange (`mcp-auth` Edge Function)
 
 `supabase/functions/mcp-auth/` swaps an MCP token for a short-lived session of the person who created it. It is the only code that uses the service role, and only through column-limited grants on `mcp_tokens`.
 - **Request:** `POST /functions/v1/mcp-auth/exchange` with the publishable `apikey` header and `{ "token": "bmcp_…" }`.
-- **Answer:** `{ access_token, expires_at, user_id, token_id, scope }`. An unknown, revoked or expired token gets `401`.
+- **Answer:** `{ access_token, expires_at, user_id, token_id, scope, prospects }`. An unknown, revoked or expired token gets `401`.
 - **Session handling:**
   - The session is stored in the token's row, sealed with AES-GCM under a key derived from the token itself, so the database alone can't use it.
   - It is refreshed when under five minutes remain.
   - A new one is minted (magic-link hash, no email sent) only when the stored one can't be refreshed. A mint can invalidate a password-reset link the person has pending, because Auth keeps one such link per user.
+  - Mints for the same person at the same moment (two new tokens used at once) invalidate each other's link, so a mint retries up to four times after a short random pause.
 - **Deploy:** `npx supabase functions deploy mcp-auth --remote=llcywujnkajyceholvfl --use-api --yes`. `verify_jwt = false` in `supabase/config.toml`, because callers hold an MCP token rather than a user JWT. The function checks the publishable key itself.
 - **Tests:** `docker run --rm -v "$PWD/supabase/functions:/fn" -w /fn denoland/deno deno test --allow-env tests/mcp-auth-test.ts`. The end-to-end flow is covered by `second-brain-mcp/test/live/token.test.ts`.
 

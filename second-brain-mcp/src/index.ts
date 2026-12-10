@@ -15,7 +15,7 @@ try {
 }
 
 const workspace = localWorkspace(config)
-const handle = serveStdio(() => createServer({ workspace, consoleUrl: config.consoleUrl, projectSlugs: config.projects, writes: true }))
+const handle = serveStdio(() => createServer({ workspace, consoleUrl: config.consoleUrl, projectSlugs: config.projects, writes: true, prospects: false }))
 console.error(`second-brain-mcp: serving ${config.projects.join(', ')} over stdio`)
 
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {

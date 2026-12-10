@@ -27,14 +27,18 @@ function withCors(response: Response, request: Request): Response {
 export function createHttpApp(config: SupabaseConfig): HttpApp {
   const verifier = createTokenVerifier(config)
   const mcp = createMcpHandler(
-    (ctx) =>
-      createServer({
+    (ctx) => {
+      // What the token allows: MCP tokens carry 'write' and 'prospects' when created with them; session tokens get neither.
+      const scopes = ctx.authInfo?.scopes ?? []
+      return createServer({
         workspace: remoteWorkspace(config, callerOf(ctx.authInfo)),
         // Hosted with the console, links point at the address the MCP is served from unless CONSOLE_URL says otherwise.
         consoleUrl: config.consoleUrl ?? (ctx.requestInfo ? new URL(ctx.requestInfo.url).origin : null),
         projectSlugs: null,
-        writes: false,
-      }),
+        writes: scopes.includes('write'),
+        prospects: scopes.includes('prospects'),
+      })
+    },
     { onerror: (error) => console.error('mcp:', error.message) },
   )
 

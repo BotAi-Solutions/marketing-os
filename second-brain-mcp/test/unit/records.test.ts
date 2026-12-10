@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { ToolError } from '../../src/errors.ts'
-import { validateTitle, validateValues } from '../../src/records.ts'
+import { validateTitle, validateValues } from '../../src/values.ts'
 import { sectionByKey } from '../../src/registry.ts'
 
 const hooks = sectionByKey('hooks')
@@ -61,8 +61,8 @@ test('every problem is reported at once, with the field guide', () => {
 test('calculated and file fields are read-only', () => {
   const formula = posts.fields.find((f) => f.type === 'formula')
   assert.ok(formula)
-  assert.match(problemsOf(() => validateValues(posts, { [formula.name]: 1 })), /calculated and read-only/)
-  assert.match(problemsOf(() => validateValues(sectionByKey('assets'), { file: { path: 'x' } })), /upload it in the console/)
+  assert.match(problemsOf(() => validateValues(posts, { [formula.name]: 1 })), /calculated from other fields and read-only/)
+  assert.match(problemsOf(() => validateValues(sectionByKey('assets'), { file: { path: 'x' } })), /attach it with marketing_upload_file/)
 })
 
 test('dates, numbers, URLs and checkboxes are checked', () => {

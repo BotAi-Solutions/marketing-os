@@ -1,7 +1,7 @@
 // React Query hooks for the signed-in user's MCP tokens: list, create (secret returned once) and revoke.
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useAuth } from '@/hooks/useAuth'
-import { auth } from '@/lib/auth'
+import { auth, type McpTokenInput } from '@/lib/auth'
 
 // Keyed by user, so another account signing in on this browser never sees these tokens.
 const tokensKey = (userId: string | null) => ['mcp-tokens', userId] as const
@@ -20,7 +20,7 @@ export function useCreateMcpToken() {
   const qc = useQueryClient()
   const key = useTokensKey()
   return useMutation({
-    mutationFn: ({ name, days }: { name: string; days: number }) => auth.createMcpToken(name, days),
+    mutationFn: (input: McpTokenInput) => auth.createMcpToken(input),
     onSuccess: () => qc.invalidateQueries({ queryKey: key }),
   })
 }

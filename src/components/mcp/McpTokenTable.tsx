@@ -1,4 +1,4 @@
-// The user's MCP tokens with last use and expiry, each revocable after a confirmation.
+// The user's MCP tokens with access, last use and expiry, each revocable after a confirmation.
 import { Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { toast } from 'sonner'
@@ -40,6 +40,7 @@ export function McpTokenTable({ tokens }: { tokens: McpToken[] }) {
             <TableRow>
               <TableHead>Name</TableHead>
               <TableHead>Token</TableHead>
+              <TableHead>Access</TableHead>
               <TableHead>Last used</TableHead>
               <TableHead>Expires</TableHead>
               <TableHead className="w-12">
@@ -57,6 +58,12 @@ export function McpTokenTable({ tokens }: { tokens: McpToken[] }) {
                     <div className="text-xs text-muted-foreground">Created {formatTimestamp(token.createdAt)}</div>
                   </TableCell>
                   <TableCell className="font-mono text-xs text-muted-foreground">{token.prefix}…</TableCell>
+                  <TableCell>
+                    <div className="flex flex-wrap gap-1">
+                      <Badge variant={token.scope === 'write' ? 'secondary' : 'outline'}>{token.scope === 'write' ? 'Read & write' : 'Read only'}</Badge>
+                      {token.includeProspects && <Badge variant="outline">Prospects</Badge>}
+                    </div>
+                  </TableCell>
                   <TableCell className="text-sm text-muted-foreground tabular-nums">{token.lastUsedAt ? formatTimestamp(token.lastUsedAt, true) : 'Never'}</TableCell>
                   <TableCell className="text-sm tabular-nums">
                     {expired ? <Badge variant="destructive">Expired</Badge> : <span className="text-muted-foreground">{formatTimestamp(token.expiresAt)}</span>}

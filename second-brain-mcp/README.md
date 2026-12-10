@@ -14,22 +14,43 @@ It is the "one thin facade" from *Second Brain Native Company Architecture* v4.1
 
 ## Tools
 
-| Tool | What it does | Local | Remote |
-|---|---|---|---|
-| `list_projects` | Lists the projects the caller can use, with their role in each. | ✓ | ✓ |
-| `brain_search` | Searches a project's curated product and marketing documents. Use it before stating facts about the product, audience, pricing or results. | ✓ | ✓ |
-| `marketing_list_sections` | Lists every section of a project with its record count and purpose, like the console's sidebar. | ✓ | ✓ |
-| `marketing_list_records` | Lists one section's records, newest first. Filters by status or title and pages with `offset`. Linked records are shown by name. | ✓ | ✓ |
-| `marketing_get_record` | Shows one record in full: every field, linked records by name, empty fields, and backlinks ("Linked from"). | ✓ | ✓ |
-| `marketing_describe_section` | Shows a section's fields, allowed options and link targets. | ✓ | ✓ |
-| `brain_upsert` | Saves or replaces one curated document, keyed by `source` + `external_id`. | ✓ | Phase C |
-| `marketing_create_record` | Creates a record, such as a hook, idea or post draft, after checking every value against the registry. | ✓ | Phase C |
+Everything the console does with a project can be done through these 14 tools. That covers every section (Campaigns, Pillars & ICPs, Hooks, Ideas, LinkedIn Posts, Short Videos, Blogs, Website Content, Landing Pages, Case Studies, Assets, Prompts, Experiments, Metrics, Research and Prospects), plus the dashboard and files.
 
-The spec names four tools. The read-only extras let a model look up valid values, and the ids it needs, instead of guessing.
+| Tool | What it does | Local | Remote, read token | Remote, write token |
+|---|---|---|---|---|
+| `list_projects` | Lists the projects the caller can use, with their role in each. | ✓ | ✓ | ✓ |
+| `brain_search` | Searches a project's curated product and marketing documents. Use it before stating facts about the product, audience, pricing or results. | ✓ | ✓ | ✓ |
+| `marketing_dashboard` | The console's dashboard: KPIs, last-30-day Metrics Log totals (impressions, clicks, leads, spend, CTR, cost per lead), the set-up checklist, and record counts per status. | ✓ | ✓ | ✓ |
+| `marketing_list_sections` | Lists every section of a project with its record count and purpose, like the console's sidebar. | ✓ | ✓ | ✓ |
+| `marketing_list_records` | Lists one section's records, newest first. Filters by status or title and pages with `offset`. Linked records are shown by name. | ✓ | ✓ | ✓ |
+| `marketing_get_record` | Shows one record in full: every field, linked records by name, empty fields, backlinks ("Linked from") and the `updated_at` an update needs. | ✓ | ✓ | ✓ |
+| `marketing_describe_section` | Shows a section's fields, allowed options and link targets. | ✓ | ✓ | ✓ |
+| `marketing_get_file_link` | A signed link to a record's file (an asset's image or PDF), to open or download, valid for one hour. | ✓ | ✓ | ✓ |
+| `marketing_create_record` | Creates one record after checking every value against the registry. | ✓ | | ✓ |
+| `marketing_create_records` | Creates up to 50 records across sections in one call. A record can have a `ref`, and others link to it as `"@ref"`, so a campaign with its pillars, hooks and posts is one call. All are checked first: one problem means nothing is saved. | ✓ | | ✓ |
+| `marketing_update_record` | Changes a record's title, fields, status and links. A multi-link list in `values` replaces the list; `add_links` and `remove_links` change single entries. With `last_seen_updated_at`, a record someone else changed since is not overwritten. | ✓ | | ✓ |
+| `marketing_delete_record` | Deletes a record once its title is repeated in `confirm_title`. Links to it are cleared and its files deleted. | ✓ | | ✓ |
+| `marketing_upload_file` | Stores an image or PDF from a public https link (up to 20 MB) or base64 (up to 2 MB), as a new asset or in place of a record's file. | ✓ | | ✓ |
+| `brain_upsert` | Saves or replaces one curated document, keyed by `source` + `external_id`. | ✓ | | ✓ |
 
-**Not included yet:** editing or deleting records, and files. See "Remote roadmap" below.
+The spec names four tools. The others cover the rest of the console, and let a model look up valid values and the ids it needs instead of guessing.
 
-**Never included:** the **Prospects** section, which holds people's contact details.
+**Prospects** hold people's contact details. The local face never shows them; a remote token shows them only if it was created with **Include prospects**.
+
+### Files
+
+- **Uploading.** `marketing_upload_file` takes either `url` (a public https link, redirects followed) or `content_base64` with `file_name`.
+  - The type comes from the file's bytes, not its name: JPG, PNG, WebP, GIF, SVG or PDF, as the Assets field allows.
+  - Base64 is capped at 2 MB because request bodies are capped near 4 MB (MCP SDK) and 4.5 MB (Vercel).
+  - The file is stored as the caller at `<project_id>/<uuid>/<name>` in the private `assets` bucket, exactly like a console upload, with its size and image dimensions.
+  - Without `record_id` it creates a record titled after the file, with the asset type set from the file's kind. With `record_id` it replaces that record's file. `title` and other `values` can be set in the same call.
+  - If the record can't be saved, the upload is deleted again.
+- **Fetching links safely.** `src/fetch-url.ts` fetches only https on port 443, without credentials in the link.
+  - It refuses private, loopback, link-local (cloud metadata), carrier-grade NAT and reserved addresses. It checks every address a name resolves to, at connect time, and again on every redirect (at most 3).
+  - It stops after 25 seconds or past the size limit.
+- **Replacing and removing.** A replaced file is deleted once the record points at the new one. `values: {"file": null}` in `marketing_update_record` removes a file. Deleting a record deletes its files.
+- **A file reference is never taken from tool input.** Only the server builds one, from bytes it stored itself, so a record can't be pointed at another project's file.
+- **Links.** `marketing_get_file_link` signs a URL for one hour; with `download: true` the file saves under its name. Anyone holding the link can open the file until then.
 
 ## How each project stays separate
 
@@ -88,17 +109,19 @@ There is no OAuth. Each person creates **MCP tokens** in the console (user menu 
 
 How a token works:
 - **Creation.** The browser generates `bmcp_` plus 32 random bytes. Only its SHA-256 and a 9-character prefix go into `public.mcp_tokens`, and the token is shown once.
-  - A token is read-only (`scope = 'read'`) and lasts at most a year.
-  - Only project members can create tokens, at most 10 each. Revoking one deletes its row.
+  - **Access:** **Read only** (`scope = 'read'`, the default) or **Read and write** (`scope = 'write'`). Only write tokens get the tools that change data.
+  - **Include prospects** (`include_prospects`, off by default) makes the Prospects section visible.
+  - A token lasts at most a year. Only project members can create tokens, at most 10 each. Revoking one deletes its row.
 - **Exchange.** `src/auth.ts` sends the token to the console's `mcp-auth` Edge Function (`POST /functions/v1/mcp-auth/exchange` with the publishable key), which:
   - looks the token up by its hash;
   - returns a short-lived Supabase session of the token's owner;
   - keeps that session in the row, encrypted (AES-GCM) with a key derived from the token itself, and refreshes it before it expires. A new session is minted only when the stored one can't be refreshed, which spares Auth's sign-in rate limit.
 - **Use.** The session's access token is verified like any other (signing keys, issuer, `role`/`aud` = `authenticated`, expiry). Every query, Storage and Edge Function call then runs as that person under row-level security, so they get exactly the projects and records they see in the console.
+  - The token's permissions travel as `AuthInfo.scopes` (`read`, plus `write` and `prospects` when granted), and decide which tools and sections the session gets.
   - The MCP server holds no secret: only the publishable key. The service role stays inside the Edge Function.
 - **Cache.** A swapped token is cached in memory for at most 60 seconds, so a revoked token stops working within a minute. Refusals are cached for 30 seconds.
 
-A plain Supabase access token in the header still works, which is handy for tests. Session tokens are refused in the URL, because URLs end up in logs.
+A plain Supabase access token in the header still works, read-only and without prospects, which is handy for tests. Session tokens are refused in the URL, because URLs end up in logs.
 
 With one project, tools default to it. With several, the model passes `project`, and `list_projects` names the choices.
 
@@ -145,9 +168,9 @@ Each phase is built, tested and reviewed before the next.
 |---|---|---|
 | A | HTTP endpoint with per-user bearer auth; read tools; Vercel packaging | done |
 | B | MCP tokens instead of OAuth: created and revoked in the console, swapped for the owner's session by `mcp-auth`; header or URL; served by the console at `/mcp` | done |
-| C | Writes: create, update (including status moves and links), delete with confirmation, `brain_upsert`. Needs a `write` token scope | next |
-| D | Files: signed view and download links, upload from a URL or small base64 (Vercel caps request bodies at 4.5 MB), replace or remove | |
-| E | Dashboard (KPIs, last-30-day metrics, fill checklist, status bars), prompts, and the `search`/`fetch` pair ChatGPT deep research expects | |
+| C | Writes: create (one, or a linked batch with `@ref`), update (including status moves, links and conflict checks), delete with title confirmation, `brain_upsert`. Token access (read or read-and-write) and an opt-in for Prospects. The dashboard | done |
+| D | Files: signed view and download links, upload from a link or small base64, replace or remove | done |
+| E | MCP prompts (ready-made workflows such as "plan a campaign") and the `search`/`fetch` pair ChatGPT deep research expects | |
 
 ## Keeping in step with the console
 
@@ -161,10 +184,10 @@ npm run registry    # reads the console in the parent folder; set CONSOLE_DIR to
 
 ```bash
 npm run typecheck
-npm test            # unit tests: value checks, settings, registry snapshot, HTTP routing, token handling and auth refusals
-npm run test:live   # live: stdio as both bots, HTTP with a bot's token, MCP tokens (mcp-auth, grants, revocation), and the built Vercel bundle
+npm test            # unit tests: value checks, batch refs, update rules, dashboard, file types and sizes, link checks, settings, registry snapshot, HTTP routing and auth
+npm run test:live   # live: stdio as both bots, HTTP with a bot's token, MCP tokens (mcp-auth, grants, revocation, permissions), writes, files and the built Vercel bundle
 ```
 
-`test:live` cleans up everything it creates.
+`test:live` cleans up everything it creates, stored files included.
 
 Search is keyword-only until the `brain` function has a `GEMINI_API_KEY`. The tools work the same either way.

@@ -1,5 +1,6 @@
 // Renders tool results as compact plain text for the calling model, keeping each result well under client output limits.
 import type { SearchResponse } from './brain.ts'
+import { fileSummary, isFileRef } from './file-bytes.ts'
 import type { Backlink, MarketingRecord } from './records.ts'
 import { statusOf, type RegistryField, type RegistrySection } from './registry.ts'
 import type { Membership } from './workspace.ts'
@@ -50,7 +51,7 @@ function valueText(field: RegistryField, value: unknown, titles: Map<string, str
     const ids = Array.isArray(value) ? value : [value]
     return ids.map((id) => (titles.has(String(id)) ? `${titles.get(String(id))} (${id})` : String(id))).join('; ')
   }
-  if (field.type === 'file' && typeof value === 'object') return (value as { name?: string }).name ?? 'file'
+  if (field.type === 'file') return isFileRef(value) ? `${value.name} (${fileSummary(value)})` : null
   if (Array.isArray(value)) return value.join(', ')
   if (field.type === 'formula' && typeof value === 'number') return field.format === 'percent' ? `${Math.round(value * 1000) / 10}%` : String(Math.round(value * 100) / 100)
   return clip(String(value), preview)
@@ -67,6 +68,11 @@ export function formatRecord(section: RegistrySection, record: MarketingRecord, 
   }
   if (consoleUrl) lines.push(`  open: ${consoleUrl}/${section.key}/${record.id}`)
   return lines.join('\n')
+}
+
+// A record just written: its fields plus the exact updated_at a follow-up edit needs.
+export function formatSaved(section: RegistrySection, record: MarketingRecord, titles: Map<string, string>, consoleUrl: string | null): string {
+  return `${formatRecord(section, record, titles, consoleUrl, 2_000)}\n  updated_at: ${record.updated_at}`
 }
 
 export function formatList(
@@ -128,6 +134,7 @@ export function formatFullRecord(section: RegistrySection, project: string, reco
     `${section.singular} in ${project}: ${record.title}`,
     `id ${record.id}${status && record[status.name] ? ` · ${status.label}: ${record[status.name]}` : ''} · created ${day(record.created_at)} · updated ${day(record.updated_at)}`,
   ]
+  out.push(`updated_at: ${record.updated_at} (pass as last_seen_updated_at to marketing_update_record)`)
   if (consoleUrl) out.push(`open in console: ${consoleUrl}/${section.key}/${record.id}`)
   out.push('')
   const empty: string[] = []
@@ -139,7 +146,8 @@ export function formatFullRecord(section: RegistrySection, project: string, reco
       if (field.type !== 'formula') empty.push(field.name)
       continue
     }
-    const block = text.includes('\n') ? `${field.name}:\n${text}` : `${field.name}: ${text}`
+    const shown = field.type === 'file' ? `${text}; marketing_get_file_link gives a link to it` : text
+    const block = shown.includes('\n') ? `${field.name}:\n${shown}` : `${field.name}: ${shown}`
     if (used + block.length > RECORD_BUDGET) {
       out.push(`${field.name}: [not shown: output limit reached]`)
       continue

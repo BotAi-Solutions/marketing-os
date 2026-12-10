@@ -2,6 +2,6 @@
 import { createSupabaseAuth } from '@/lib/auth/supabaseAuth'
 import type { AuthService } from '@/lib/auth/types'
 
-export type { AuthService, McpToken, NewMcpToken, Session, User } from '@/lib/auth/types'
+export type { AuthService, McpToken, McpTokenInput, NewMcpToken, Session, User } from '@/lib/auth/types'
 
 export const auth: AuthService = createSupabaseAuth()

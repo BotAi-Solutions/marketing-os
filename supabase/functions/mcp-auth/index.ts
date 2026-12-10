@@ -4,7 +4,16 @@ import { createClient, type Session, type SupabaseClient } from 'npm:@supabase/s
 import { hashToken, isMcpToken, seal, unseal } from './seal.ts'
 
 type Cached = { access_token: string; refresh_token: string; expires_at: number }
-type TokenRow = { id: string; user_id: string; scope: string; expires_at: string; last_used_at: string | null; session_sealed: string | null; session_expires_at: string | null }
+type TokenRow = {
+  id: string
+  user_id: string
+  scope: string
+  include_prospects: boolean
+  expires_at: string
+  last_used_at: string | null
+  session_sealed: string | null
+  session_expires_at: string | null
+}
 
 /** An access token is handed out only while it has at least this many seconds left. */
 const MIN_LIFETIME = 300
@@ -42,7 +51,7 @@ Deno.serve(
 async function exchange(admin: SupabaseClient, apikey: string, token: string) {
   const { data, error } = await admin
     .from('mcp_tokens')
-    .select('id, user_id, scope, expires_at, last_used_at, session_sealed, session_expires_at')
+    .select('id, user_id, scope, include_prospects, expires_at, last_used_at, session_sealed, session_expires_at')
     .eq('token_hash', await hashToken(token))
     .maybeSingle()
   if (error) throw new Error(`mcp_tokens lookup failed: ${error.message}`)
@@ -66,7 +75,7 @@ async function exchange(admin: SupabaseClient, apikey: string, token: string) {
     const { error: saveError } = await admin.from('mcp_tokens').update(update).eq('id', row.id)
     if (saveError) console.error('mcp-auth: could not save token use:', saveError.message)
   }
-  return { access_token: session.access_token, expires_at: session.expires_at, user_id: row.user_id, token_id: row.id, scope: row.scope }
+  return { access_token: session.access_token, expires_at: session.expires_at, user_id: row.user_id, token_id: row.id, scope: row.scope, prospects: row.include_prospects }
 }
 
 // A stateless Auth client for refresh and verify calls.
@@ -82,15 +91,24 @@ async function refresh(auth: SupabaseClient['auth'], refreshToken: string): Prom
   return cached(data.session)
 }
 
+/** Attempts at minting before giving up; each new link replaces the user's previous one, so concurrent mints can collide. */
+const MINT_ATTEMPTS = 4
+
+const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
+
 // Starts a new session for the token's user with a one-time magic-link hash (no email is sent). Rate-limited by Auth, so it runs only when no cached session can be refreshed.
 async function mint(admin: SupabaseClient, auth: SupabaseClient['auth'], userId: string): Promise<Cached> {
   const { data: found, error: userError } = await admin.auth.admin.getUserById(userId)
   const email = found?.user?.email
   if (userError || !email) throw new Refused(401, 'The account behind this MCP token no longer exists.')
-  const { data: link, error: linkError } = await admin.auth.admin.generateLink({ type: 'magiclink', email })
-  if (linkError || !link.properties?.hashed_token) throw new Error(`generateLink failed: ${linkError?.message ?? 'no hashed token'}`)
-  const { data, error } = await auth.verifyOtp({ token_hash: link.properties.hashed_token, type: 'magiclink' })
-  if (error?.status === 429) throw new Refused(503, 'Supabase Auth is rate-limiting sign-ins; try again in a few minutes.')
-  if (error || !data.session) throw new Error(`verifyOtp failed: ${error?.message ?? 'no session'}`)
-  return cached(data.session)
+  for (let attempt = 1; ; attempt++) {
+    const { data: link, error: linkError } = await admin.auth.admin.generateLink({ type: 'magiclink', email })
+    if (linkError || !link.properties?.hashed_token) throw new Error(`generateLink failed: ${linkError?.message ?? 'no hashed token'}`)
+    const { data, error } = await auth.verifyOtp({ token_hash: link.properties.hashed_token, type: 'magiclink' })
+    if (error?.status === 429) throw new Refused(503, 'Supabase Auth is rate-limiting sign-ins; try again in a few minutes.')
+    if (!error && data.session) return cached(data.session)
+    // Another mint for the same user replaced this link before it was used: wait a random moment and try again.
+    if (attempt >= MINT_ATTEMPTS) throw new Error(`verifyOtp failed after ${attempt} attempts: ${error?.message ?? 'no session'}`)
+    await pause(150 + Math.random() * 350 * attempt)
+  }
 }

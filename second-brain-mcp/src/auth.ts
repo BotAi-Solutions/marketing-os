@@ -14,7 +14,7 @@ export const MCP_TOKEN_TTL_MS = 60_000
 const REFUSAL_TTL_MS = 30_000
 const CACHE_LIMIT = 500
 
-type Exchanged = { access_token: string; expires_at: number; user_id: string; token_id: string; scope: string }
+type Exchanged = { access_token: string; expires_at: number; user_id: string; token_id: string; scope: string; prospects?: boolean }
 type Cached = { until: number; result: AuthInfo | OAuthError }
 
 const invalid = (message: string) => new OAuthError(OAuthErrorCode.InvalidToken, message)
@@ -48,7 +48,8 @@ export function createTokenVerifier(config: SupabaseConfig, fetchImpl: typeof fe
     return {
       token,
       clientId: typeof claims.client_id === 'string' ? claims.client_id : 'supabase-session',
-      scopes: typeof claims.scope === 'string' ? claims.scope.split(' ').filter(Boolean) : [],
+      // Session tokens never grant write or prospects; only an MCP token created with them does.
+      scopes: [],
       expiresAt: claims.exp,
       extra: { userId: claims.sub, email: typeof claims.email === 'string' ? claims.email : null },
     }
@@ -71,7 +72,9 @@ export function createTokenVerifier(config: SupabaseConfig, fetchImpl: typeof fe
     if (!res.ok || typeof body?.access_token !== 'string') throw unreachable(`The MCP token service failed (${res.status}): ${body?.error ?? 'no session returned'}`)
     const info = await verifyJwt(body.access_token)
     if (info.extra?.userId !== body.user_id) throw unreachable('The MCP token service returned a session for another user.')
-    return { ...info, clientId: `mcp-token:${body.token_id}`, scopes: [body.scope ?? 'read'] }
+    // Scopes the server grants: 'read' always, 'write' for read-and-write tokens, 'prospects' when the token may see Prospects.
+    const scopes = ['read', ...(body.scope === 'write' ? ['write'] : []), ...(body.prospects === true ? ['prospects'] : [])]
+    return { ...info, clientId: `mcp-token:${body.token_id}`, scopes }
   }
 
   function remember(key: string, result: AuthInfo | OAuthError, until: number) {

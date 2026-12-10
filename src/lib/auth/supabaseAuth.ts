@@ -20,15 +20,25 @@ function fail(error: AuthError): never {
 }
 
 // Columns users may read; the hash and the cached session are not granted to them.
-const TOKEN_COLUMNS = 'id, name, token_prefix, scope, created_at, expires_at, last_used_at'
+const TOKEN_COLUMNS = 'id, name, token_prefix, scope, include_prospects, created_at, expires_at, last_used_at'
 
-type TokenRow = { id: string; name: string; token_prefix: string; scope: 'read'; created_at: string; expires_at: string; last_used_at: string | null }
+type TokenRow = {
+  id: string
+  name: string
+  token_prefix: string
+  scope: McpToken['scope']
+  include_prospects: boolean
+  created_at: string
+  expires_at: string
+  last_used_at: string | null
+}
 
 const toToken = (row: TokenRow): McpToken => ({
   id: row.id,
   name: row.name,
   prefix: row.token_prefix,
   scope: row.scope,
+  includeProspects: row.include_prospects,
   createdAt: row.created_at,
   expiresAt: row.expires_at,
   lastUsedAt: row.last_used_at,
@@ -114,13 +124,13 @@ export function createSupabaseAuth(): AuthService {
       return (data as TokenRow[]).map(toToken)
     },
 
-    async createMcpToken(name, days) {
+    async createMcpToken({ name, days, scope, includeProspects }) {
       const clean = checkMcpTokenInput(name, days)
       // The token never leaves the browser except to the user; Supabase only ever sees its hash.
       const { secret, prefix, hash } = await generateMcpToken()
       const { data, error } = await supabase
         .from('mcp_tokens')
-        .insert({ name: clean, token_prefix: prefix, token_hash: hash, expires_at: daysFromNow(days) })
+        .insert({ name: clean, token_prefix: prefix, token_hash: hash, expires_at: daysFromNow(days), scope, include_prospects: includeProspects })
         .select(TOKEN_COLUMNS)
         .single()
       if (error) tokenFail(error)

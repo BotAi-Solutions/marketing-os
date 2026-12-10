@@ -117,11 +117,20 @@ export function createMockAuth(): AuthService {
       return readTokens()
     },
 
-    async createMcpToken(name, days) {
+    async createMcpToken({ name, days, scope, includeProspects }) {
       await wait()
       const clean = checkMcpTokenInput(name, days)
       const { secret, prefix } = await generateMcpToken()
-      const token: McpToken = { id: crypto.randomUUID(), name: clean, prefix, scope: 'read', createdAt: new Date().toISOString(), expiresAt: daysFromNow(days), lastUsedAt: null }
+      const token: McpToken = {
+        id: crypto.randomUUID(),
+        name: clean,
+        prefix,
+        scope,
+        includeProspects,
+        createdAt: new Date().toISOString(),
+        expiresAt: daysFromNow(days),
+        lastUsedAt: null,
+      }
       writeTokens([token, ...readTokens()])
       return { ...token, secret }
     },
