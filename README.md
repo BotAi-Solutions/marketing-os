@@ -248,6 +248,15 @@ An MCP server or sync script works like this:
 
 To add a bot for a new project: create the user in the dashboard (Authentication → Add user, auto-confirm), then insert a `project_members` row with `role = 'editor'`.
 
+### MCP server for AI sessions (`second-brain-mcp`)
+
+AI coding sessions reach the Second Brain and Marketing OS records through `second-brain-mcp`, a sibling folder at `/Users/akash/Documents/botai/second-brain-mcp`.
+
+- **Tools:** `brain_search`, `brain_upsert`, `marketing_list_records`, `marketing_describe_section` and `marketing_create_record`.
+- **Access:** each call runs as the project's bot under row-level security, the same as above.
+- **Registration:** each repo registers the server in `.mcp.json` with the projects it may use (`SECOND_BRAIN_PROJECTS`). This repo's file allows both projects.
+- **Registry changes:** after changing `src/lib/schema/sections.ts`, run `npm run registry` in `second-brain-mcp` so its field checks match.
+
 ### Deploying and testing
 
 - **Deploy (live since 2026-12-10):** `npx supabase functions deploy brain --remote=llcywujnkajyceholvfl --use-api --yes` with `SUPABASE_ACCESS_TOKEN` exported. The token must belong to the account that owns the project. `verify_jwt` stays on (`supabase/config.toml`), and `withSupabase({ auth: 'user' })` from `@supabase/server` also rejects API keys used in place of a user token.

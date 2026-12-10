@@ -31,4 +31,5 @@ Load the matching skill before working:
 - Only the Supabase publishable key may be used in the browser.
 - Records are per project (tenant). Data goes through the hooks, which pass the current project. Every new table gets `project_id`, composite `(project_id, id)` foreign keys and the project-member RLS policy (see `…_multi_tenancy.sql`); rerun both scripts in `supabase/checks/` (inside `begin … rollback`) after schema changes.
 - Uploaded files live in the private `assets` Storage bucket at `<project_id>/<uuid>/<name>`, scoped by `storage.objects` policies. Show them only through signed URLs (`useFileUrls`), never public ones, and delete them through the Storage API (`repository.removeFiles`), never SQL.
+- `second-brain-mcp` (sibling folder) validates records against a snapshot of the registry: after any change to `sections.ts`, run `npm run registry` there.
 - The Second Brain (`brain_documents`) stores `gemini-embedding-2` vectors at 768 dimensions. Query vectors must come from the same model, and every vector records its `embedding_model`.

@@ -1,0 +1,14 @@
+{
+  "mcpServers": {
+    "second-brain": {
+      "type": "stdio",
+      "command": "node",
+      "args": [
+        "${SECOND_BRAIN_MCP_DIR:-/Users/akash/Documents/botai/second-brain-mcp}/src/index.ts"
+      ],
+      "env": {
+        "SECOND_BRAIN_PROJECTS": "botai-services,kareernxt"
+      }
+    }
+  }
+}
