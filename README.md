@@ -20,7 +20,10 @@ npm run build      # type-check + production build
 npm run lint       # oxlint
 ```
 
-**Hosting:** Vercel (Vite preset), live at https://marketing-os-taupe-psi.vercel.app. `vercel.json` sends every path except real files and `/assets/*` to `index.html`, so a refresh or a shared link like `/login` or `/hooks/<id>` opens the app instead of a 404.
+**Hosting:** Vercel (Vite preset), live at https://marketing-os-taupe-psi.vercel.app. The same deployment serves the MCP server at https://marketing-os-taupe-psi.vercel.app/mcp (see "MCP server" below). `vercel.json` does three things:
+- It builds the MCP bundle at install time (`npm run build:mcp`).
+- It routes `/mcp` and `/mcp/<token>` to `api/mcp.js`.
+- It sends every other path except real files, `/assets/*`, `/api/*` and `/.well-known/*` to `index.html`, so a refresh or a shared link like `/login` or `/hooks/<id>` opens the app instead of a 404.
 
 Sign in with a Supabase account that an admin has added to at least one project (see Phase 2 below). Records live in Supabase. For a fully offline demo, switch `src/lib/auth/index.ts` back to `createMockAuth()` and `src/lib/data/index.ts` back to `createMockRepository()`: a demo user is signed in automatically and belongs to both projects, data lives in `localStorage` per project, and **Reset demo data** in the user menu restores the samples.
 
@@ -122,25 +125,28 @@ A section with `gallery: { field, defaults }` in the registry (today: **Assets**
 ```
 src/
   app/            App, router, RequireAuth, providers/ (Theme, Auth, Workspace, QueryClient, Toaster)
-  pages/          Dashboard, SectionPage (list for all 16 sections), RecordPage (/:section/:id), Login, NotFound
+  pages/          Dashboard, SectionPage (list for all 16 sections), RecordPage (/:section/:id), McpAccess (/settings/mcp), Login, NotFound
   components/
     data/         DataTable, KanbanBoard, FieldInput, FieldDisplay, RelationPicker, RelationLinks, StatusBadge, Backlinks
     record/       RecordForm (editor column), DetailsPanel (read-mode sidebar)
     preview/      RecordPreview → LinkedIn / ShortVideo / Article / Landing / CaseStudy / Prompt / Document previews, Markdown
     dashboard/    FillChecklist, KpiCards, MetricsSummary, StatusBars
+    mcp/          CopyField, CreateMcpTokenDialog, McpTokenTable (the MCP access page)
     layout/       AppShell, Sidebar, WorkspaceSwitcher, BrandMark
     shared/       PageHeader, States, SectionIcon, Toaster, FullPageSpinner
     ui/           shadcn/ui primitives (generated)
   config/         dashboard.ts (checklist targets, KPI rules)
-  hooks/          useRecords, useRecordEditor, useAuth, useTheme, usePersistentState
+  hooks/          useRecords, useRecordEditor, useAuth, useMcpTokens, useTheme, usePersistentState
   lib/
     schema/       types, field builders, sections registry, helpers
     data/         repository interface, mockRepository, seed, index (the swap point)
-    auth/         AuthService interface, supabaseAuth, mockAuth, index (the swap point)
+    auth/         AuthService interface (sign-in and MCP tokens), supabaseAuth, mockAuth, mcpToken, index (the swap point)
     supabase/     client.ts: the shared browser client (phase 2; used only by lib/data and lib/auth)
     status.ts     status → color mapping
     format.ts     number/date/url formatters
+    mcp.ts        MCP server URL, connector URL and Claude Code command
   styles/         globals.css design tokens
+api/mcp.js        Vercel Function serving the second-brain-mcp bundle at /mcp
 ```
 
 ## How to add a field
@@ -189,6 +195,9 @@ The `.env` already holds `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY`
      - **Records:** `assets.file` holds the file reference, and a check ties its path to the row's own project folder.
      - **Videos:** video asset types and video-only AI tools were removed; videos live in Short Videos.
      - **Deleting files:** always go through the Storage API (`repository.removeFiles` or the dashboard). Storage blocks SQL deletes from `storage.objects`.
+   - **MCP tokens (`…_mcp_tokens*.sql`):** `mcp_tokens` holds each user's personal MCP tokens, as SHA-256 hashes only. It belongs to a user, not a project.
+     - **Users:** read their own rows (never the hash or the cached session) and create or delete them. Only project members can create tokens, at most 10 each, lasting at most a year.
+     - **Service role:** used only by the `mcp-auth` Edge Function, with column-limited grants. See "MCP server" below.
    - **Access:** RLS on every table, `anon` revoked. A signed-in user reads and writes a row only if they are a member of its project; users cannot add memberships themselves. Approve someone in the SQL editor (takes effect on their next **Check again**, no sign-out):
      ```sql
      insert into public.project_members (project_id, user_id)
@@ -252,16 +261,29 @@ To add a bot for a new project: create the user in the dashboard (Authentication
 
 ### MCP server (`second-brain-mcp/`)
 
-The MCP server lives in `second-brain-mcp/` in this repo. It is a separate npm package with its own README, tests and Vercel project, and is not part of the Vite build. It has two faces:
+The MCP server lives in `second-brain-mcp/` in this repo. It is a separate npm package with its own README and tests, and is not part of the Vite build. This console's Vercel deployment serves its bundle through `api/mcp.js`. It has two faces:
 
 - **Local (stdio)**, for AI coding sessions:
   - Each call runs as the project's bot under row-level security, the same as above.
   - This repo's `.mcp.json` registers it with both projects (`SECOND_BRAIN_PROJECTS`).
 - **Remote (HTTP at `/mcp`)**, for ChatGPT, Claude and other MCP clients:
-  - Each call runs as the signed-in person, with their own Supabase access token.
-  - It is hosted as its own Vercel project with Root Directory `second-brain-mcp`.
-- **Tools:** `list_projects`, `brain_search`, `marketing_list_sections`, `marketing_list_records`, `marketing_get_record` and `marketing_describe_section`. The local face also has `brain_upsert` and `marketing_create_record`. Remote writes, files and OAuth sign-in come in later phases (see its README).
+  - **Tokens, not OAuth.** People create read-only **MCP tokens** under user menu → **MCP access** (`/settings/mcp`). The page shows each token once, with the connector URL for ChatGPT and claude.ai (`/mcp/<token>`) and a ready Claude Code command (`Authorization: Bearer <token>`).
+  - **Who it runs as.** The `mcp-auth` Edge Function swaps a token for a session of its owner, so every call runs as that person under row-level security.
+  - **Revoking.** Deleting a token in the console cuts the app off within a minute.
+- **Tools:** `list_projects`, `brain_search`, `marketing_list_sections`, `marketing_list_records`, `marketing_get_record` and `marketing_describe_section`. The local face also has `brain_upsert` and `marketing_create_record`. Remote writes and files come in later phases (see its README).
 - **Registry changes:** after changing `src/lib/schema/sections.ts`, run `npm run registry` in `second-brain-mcp/` so its field checks match.
+
+### MCP token exchange (`mcp-auth` Edge Function)
+
+`supabase/functions/mcp-auth/` swaps an MCP token for a short-lived session of the person who created it. It is the only code that uses the service role, and only through column-limited grants on `mcp_tokens`.
+- **Request:** `POST /functions/v1/mcp-auth/exchange` with the publishable `apikey` header and `{ "token": "bmcp_…" }`.
+- **Answer:** `{ access_token, expires_at, user_id, token_id, scope }`. An unknown, revoked or expired token gets `401`.
+- **Session handling:**
+  - The session is stored in the token's row, sealed with AES-GCM under a key derived from the token itself, so the database alone can't use it.
+  - It is refreshed when under five minutes remain.
+  - A new one is minted (magic-link hash, no email sent) only when the stored one can't be refreshed. A mint can invalidate a password-reset link the person has pending, because Auth keeps one such link per user.
+- **Deploy:** `npx supabase functions deploy mcp-auth --remote=llcywujnkajyceholvfl --use-api --yes`. `verify_jwt = false` in `supabase/config.toml`, because callers hold an MCP token rather than a user JWT. The function checks the publishable key itself.
+- **Tests:** `docker run --rm -v "$PWD/supabase/functions:/fn" -w /fn denoland/deno deno test --allow-env tests/mcp-auth-test.ts`. The end-to-end flow is covered by `second-brain-mcp/test/live/token.test.ts`.
 
 ### Deploying and testing
 

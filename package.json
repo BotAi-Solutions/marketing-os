@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
+    "build:mcp": "npm --prefix second-brain-mcp ci && npm --prefix second-brain-mcp run build",
     "lint": "oxlint",
     "preview": "vite preview",
     "typecheck": "tsc -b",

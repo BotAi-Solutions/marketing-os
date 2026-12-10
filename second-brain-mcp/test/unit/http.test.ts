@@ -1,4 +1,4 @@
-// Unit tests for the remote face without network calls: routing, CORS, refusing requests without a valid bearer token, and picking a project.
+// Unit tests for the remote face without network calls: routing, CORS, refusing requests without a valid token (header or URL), and picking a project.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { createHttpApp } from '../../src/http.ts'
@@ -47,6 +47,27 @@ test('a token that is not a JWT is refused as invalid_token', async () => {
   const res = await post({ authorization: 'Bearer not-a-jwt' })
   assert.equal(res.status, 401)
   assert.match(res.headers.get('www-authenticate') ?? '', /invalid_token/)
+})
+
+const postTo = (path: string) => app.fetch(new Request(`http://localhost${path}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' }))
+
+test('a token in the URL is read from the path or from ?token=, at /mcp or /api/mcp', async () => {
+  for (const path of ['/mcp/bmcp_short', '/api/mcp/bmcp_short/', '/api/mcp?token=bmcp_short']) {
+    const res = await postTo(path)
+    assert.equal(res.status, 401, path)
+    assert.match(((await res.json()) as { error_description: string }).error_description, /not a complete MCP token/, path)
+  }
+})
+
+test('only MCP tokens may go in the URL', async () => {
+  const res = await postTo('/mcp/eyJhbGciOiJFUzI1NiJ9.e30.sig')
+  assert.equal(res.status, 401)
+  assert.match(((await res.json()) as { error_description: string }).error_description, /Only an MCP token may go in the URL/)
+})
+
+test('paths below the token are 404', async () => {
+  const res = await postTo('/mcp/bmcp_x/more')
+  assert.equal(res.status, 404)
 })
 
 const projects: Membership[] = [

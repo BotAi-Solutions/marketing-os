@@ -6,6 +6,7 @@ const currencyFmt = new Intl.NumberFormat('en-US', { style: 'currency', currency
 const currencyWholeFmt = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 })
 const percentFmt = new Intl.NumberFormat('en-US', { style: 'percent', maximumFractionDigits: 2 })
 const dateFmt = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
+const dateTimeFmt = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' })
 
 export const formatNumber = (v: number) => numberFmt.format(v)
 export const formatCompact = (v: number) => compactFmt.format(v)
@@ -19,6 +20,9 @@ export function formatDate(value: string): string {
   if (!y || !m || !d) return value
   return dateFmt.format(new Date(y, m - 1, d))
 }
+
+// Formats a full timestamp (ISO with time zone) in local time, optionally with the time of day.
+export const formatTimestamp = (value: string, withTime = false) => (withTime ? dateTimeFmt : dateFmt).format(new Date(value))
 
 // "https://www.example.com/blog/a-very-long-path" → "example.com/blog/a-very-lo…"
 export function shortUrl(value: string, max = 32): string {

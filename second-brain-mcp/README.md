@@ -5,9 +5,9 @@ An MCP server for the BotAI **Second Brain** and the **Marketing OS** records. I
 | Face | For | Acts as | Entry |
 |---|---|---|---|
 | **Local** (stdio) | AI coding sessions in a repo (Claude Code, Antigravity) | that repo's project bots | `src/index.ts` |
-| **Remote** (Streamable HTTP) | ChatGPT, Claude and any MCP client, hosted on Vercel | the signed-in person, with their own access | `src/http.ts` → `api/mcp.js` |
+| **Remote** (Streamable HTTP) | ChatGPT, Claude and any MCP client, served by the console at `/mcp` | the person who created the MCP token, with their own access | `src/http.ts` → `../api/mcp.js` |
 
-It is the "one thin facade" from *Second Brain Native Company Architecture* v4.1, Phase 5. It lives in the botai-console repo (`second-brain-mcp/`) but is a separate npm package and Vercel project; nothing in the Vite app imports it.
+It is the "one thin facade" from *Second Brain Native Company Architecture* v4.1, Phase 5. It lives in the botai-console repo (`second-brain-mcp/`) as a separate npm package; nothing in the Vite app imports it. The console's Vercel project serves its bundle at `/mcp`.
 - Search and save go through the console's `brain` Edge Function (`supabase/functions/brain`), which holds the embedding key.
 - Records are read and written straight through Supabase.
 - Every call runs under row-level security, as the caller.
@@ -78,16 +78,34 @@ Other repos (KareerNXT, the BotAI website) are not registered. Adding one needs 
 
 ## Remote face (HTTP)
 
-The remote face serves MCP over Streamable HTTP at `/mcp`.
-- Clients send a Supabase access token of a Marketing OS user: `Authorization: Bearer <token>`.
-- `src/auth.ts` verifies the token against the project's signing keys (ES256, cached, so usually no network call). It also checks the issuer, `role`/`aud` = `authenticated`, and expiry.
-- Every query, Storage and Edge Function call then runs with that token, so row-level security gives the caller exactly the projects and records they can see in the console.
-- With one project, tools default to it. With several, the model passes `project`, and `list_projects` names the choices.
+The remote face serves MCP over Streamable HTTP at `/mcp`. Live: `https://marketing-os-taupe-psi.vercel.app/mcp`.
+
+### MCP tokens
+
+There is no OAuth. Each person creates **MCP tokens** in the console (user menu → **MCP access**, `/settings/mcp`) and pastes one into the app:
+- **Header** (Claude Code, Claude Desktop, Cursor…): `Authorization: Bearer bmcp_…`.
+- **URL** (ChatGPT and claude.ai connectors, which can't send headers): `https://<console>/mcp/bmcp_…`, with no authentication chosen in the app.
+
+How a token works:
+- **Creation.** The browser generates `bmcp_` plus 32 random bytes. Only its SHA-256 and a 9-character prefix go into `public.mcp_tokens`, and the token is shown once.
+  - A token is read-only (`scope = 'read'`) and lasts at most a year.
+  - Only project members can create tokens, at most 10 each. Revoking one deletes its row.
+- **Exchange.** `src/auth.ts` sends the token to the console's `mcp-auth` Edge Function (`POST /functions/v1/mcp-auth/exchange` with the publishable key), which:
+  - looks the token up by its hash;
+  - returns a short-lived Supabase session of the token's owner;
+  - keeps that session in the row, encrypted (AES-GCM) with a key derived from the token itself, and refreshes it before it expires. A new session is minted only when the stored one can't be refreshed, which spares Auth's sign-in rate limit.
+- **Use.** The session's access token is verified like any other (signing keys, issuer, `role`/`aud` = `authenticated`, expiry). Every query, Storage and Edge Function call then runs as that person under row-level security, so they get exactly the projects and records they see in the console.
+  - The MCP server holds no secret: only the publishable key. The service role stays inside the Edge Function.
+- **Cache.** A swapped token is cached in memory for at most 60 seconds, so a revoked token stops working within a minute. Refusals are cached for 30 seconds.
+
+A plain Supabase access token in the header still works, which is handy for tests. Session tokens are refused in the URL, because URLs end up in logs.
+
+With one project, tools default to it. With several, the model passes `project`, and `list_projects` names the choices.
 
 Other routes:
-- `GET /health`: `{ ok, version }`.
-- `GET /`: a short description.
-- Anything else on `/mcp` without a valid token: `401` with a `WWW-Authenticate: Bearer` challenge.
+- `GET /health` (on Vercel, `/api/mcp?route=health`): `{ ok, version }`.
+- `GET /` (on Vercel, `/api/mcp?route=info`): a short description.
+- Anything on `/mcp` without a valid token: `401` with a `WWW-Authenticate: Bearer` challenge.
 
 ### Run it locally
 
@@ -98,36 +116,26 @@ npm run serve            # http://127.0.0.1:8787/mcp (PORT and HOST change it)
 Any MCP client can connect with a token header. For example, Claude Code reads a config file such as:
 
 ```json
-{ "mcpServers": { "second-brain-remote": { "type": "http", "url": "http://127.0.0.1:8787/mcp", "headers": { "Authorization": "Bearer <access token>" } } } }
+{ "mcpServers": { "second-brain-remote": { "type": "http", "url": "http://127.0.0.1:8787/mcp", "headers": { "Authorization": "Bearer bmcp_…" } } } }
 ```
 
-Access tokens last an hour. Until OAuth sign-in lands (Phase B), the bearer token has to be pasted by hand, so this mode is only for testing. ChatGPT needs Phase B.
+### Hosting (the console's Vercel project)
 
-### Host it on Vercel
+The console's own Vercel project serves the MCP. There is no separate project. The console's `vercel.json` does three things:
+- **Install:** `npm install && npm run build:mcp`. `build:mcp` installs this package and bundles `src/vercel.ts` into `dist/vercel.mjs`. This runs at install time so the bundle exists before Vercel packages functions.
+- **Function:** `api/mcp.js` at the console root re-exports that bundle. It runs in region `bom1` (Mumbai, next to Supabase `ap-south-1`).
+- **Rewrites:** `/mcp` and `/mcp/<token>` go to `api/mcp.js`. The single-page-app fallback skips `api/`, `mcp` and `.well-known/`.
 
-This folder is a ready Vercel project, separate from the console's. `vercel.json` sets:
-- framework "Other"
-- build `npm run build`, which bundles `src/vercel.ts` into `dist/vercel.mjs`
-- `public/` as the only static folder, so source files are never served
-- region `bom1` (Mumbai, next to Supabase `ap-south-1`)
-- rewrites so `/mcp`, `/health` and `/` reach `api/mcp.js`
+Settings come from the console's existing environment variables:
+- `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` stand in for `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY`. The server refuses a secret key.
+- Record links point at the address the MCP is served from, unless `CONSOLE_URL` is set.
+- Bot logins are **not** needed on Vercel.
 
-Steps:
-1. In Vercel, import the same GitHub repo (`BotAi-Solutions/marketing-os`) as a **new project** and set **Root Directory** to `second-brain-mcp`. The console's own Vercel project is unaffected: it only picks up an `api/` folder at its own root.
-2. Set the environment variables:
+The `mcp-auth` function deploys with the console's other Edge Functions (`npx supabase functions deploy mcp-auth --use-api`). `supabase/config.toml` sets `verify_jwt = false` for it, because callers hold an MCP token rather than a user JWT.
 
-   | Variable | Value |
-   |---|---|
-   | `SUPABASE_URL` | `https://llcywujnkajyceholvfl.supabase.co` |
-   | `SUPABASE_PUBLISHABLE_KEY` | the publishable key, the same one the console uses. Never a secret key: the server refuses it. |
-   | `CONSOLE_URL` | the console's public URL, so results link to records (optional) |
-
-   Bot logins are **not** needed on Vercel.
-3. Deploy, then check:
-   - `GET https://<deployment>/health` returns `{"ok":true,...}`.
-   - `POST https://<deployment>/mcp` without a token returns `401`.
-
-The MCP URL to give clients is `https://<deployment>/mcp`.
+After a deploy, check:
+- `GET https://<console>/api/mcp?route=health` returns `{"ok":true,...}`.
+- `POST https://<console>/mcp` without a token returns `401`.
 
 ### Remote roadmap
 
@@ -136,8 +144,8 @@ Each phase is built, tested and reviewed before the next.
 | Phase | Scope | Status |
 |---|---|---|
 | A | HTTP endpoint with per-user bearer auth; read tools; Vercel packaging | done |
-| B | OAuth sign-in for ChatGPT and Claude: Supabase OAuth 2.1 server, a consent page in the console, discovery metadata (`/.well-known/oauth-protected-resource`) | next |
-| C | Writes: create, update (including status moves and links), delete with confirmation, `brain_upsert` | |
+| B | MCP tokens instead of OAuth: created and revoked in the console, swapped for the owner's session by `mcp-auth`; header or URL; served by the console at `/mcp` | done |
+| C | Writes: create, update (including status moves and links), delete with confirmation, `brain_upsert`. Needs a `write` token scope | next |
 | D | Files: signed view and download links, upload from a URL or small base64 (Vercel caps request bodies at 4.5 MB), replace or remove | |
 | E | Dashboard (KPIs, last-30-day metrics, fill checklist, status bars), prompts, and the `search`/`fetch` pair ChatGPT deep research expects | |
 
@@ -153,8 +161,8 @@ npm run registry    # reads the console in the parent folder; set CONSOLE_DIR to
 
 ```bash
 npm run typecheck
-npm test            # unit tests: value checks, settings, registry snapshot, HTTP routing and auth refusals
-npm run test:live   # live: stdio as both bots, HTTP with a bot's token, and the built Vercel bundle
+npm test            # unit tests: value checks, settings, registry snapshot, HTTP routing, token handling and auth refusals
+npm run test:live   # live: stdio as both bots, HTTP with a bot's token, MCP tokens (mcp-auth, grants, revocation), and the built Vercel bundle
 ```
 
 `test:live` cleans up everything it creates.

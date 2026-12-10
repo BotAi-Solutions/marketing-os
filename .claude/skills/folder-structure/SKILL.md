@@ -11,23 +11,25 @@ This app is **registry-driven**. All 15 sections share one generic page. New dat
 src/
 ├── app/                    # Wiring only: App.tsx, router.tsx, RequireAuth.tsx
 │   └── providers/          # ThemeProvider, AuthProvider (+ *Context.ts), index.tsx composes them + QueryClient + Toaster
-├── pages/                  # Route components: Dashboard, SectionPage (list), RecordPage (/:section/:id, edit + live preview / read), Login, NotFound
+├── pages/                  # Route components: Dashboard, SectionPage (list), RecordPage (/:section/:id, edit + live preview / read), McpAccess (/settings/mcp), Login, NotFound
 ├── components/
 │   ├── data/               # Generic record UI driven by the registry: DataTable, KanbanBoard, FieldInput, FieldDisplay, RelationPicker, RelationLinks, StatusBadge
 │   ├── record/             # Record page pieces: RecordForm (editor), DetailsPanel (read sidebar)
 │   ├── preview/            # Live/read previews per registry `preview` kind + safe Markdown renderer
 │   ├── dashboard/          # Dashboard widgets
+│   ├── mcp/                # MCP access page pieces: CopyField, CreateMcpTokenDialog, McpTokenTable
 │   ├── layout/             # AppShell, Sidebar, BrandMark
 │   ├── shared/             # Small reusable pieces: PageHeader, States, SectionIcon, Toaster
 │   └── ui/                 # shadcn/ui primitives (generated, see shadcn-ui skill)
 ├── config/                 # Static product config (dashboard checklist targets, KPI rules)
-├── hooks/                  # useRecords (the ONLY data access for UI), useRecordEditor (draft/dirty/save), useAuth, useTheme, usePersistentState
+├── hooks/                  # useRecords (the ONLY data access for UI), useRecordEditor (draft/dirty/save), useAuth, useMcpTokens, useTheme, usePersistentState
 ├── lib/
 │   ├── schema/             # Registry: types.ts, fields.ts (builders), sections.ts, index.ts (helpers)
 │   ├── data/               # Repository interface, mockRepository, seed; index.ts = backend swap point
-│   ├── auth/               # AuthService interface, mockAuth; index.ts = auth swap point
+│   ├── auth/               # AuthService interface (sign-in, MCP tokens), supabaseAuth, mockAuth, mcpToken; index.ts = auth swap point
 │   ├── status.ts           # statusTone(): the only status → color mapping
 │   ├── format.ts           # Number/date/url formatters
+│   ├── mcp.ts              # MCP server URL, connector URL, Claude Code command
 │   └── utils.ts            # cn()
 ├── types/                  # Global ambient/shared types (env.d.ts, theme.ts)
 └── styles/globals.css      # Design tokens (see design-system skill)
@@ -35,7 +37,8 @@ src/
 
 Beside `src/` at the repo root:
 - `supabase/` holds migrations, SQL checks and Edge Functions.
-- `second-brain-mcp/` is the MCP server. It is a separate npm package with its own CLAUDE.md, tests and Vercel project. It never imports from `src/`; it reads the registry through a generated snapshot, so after changing `sections.ts` run `npm run registry` in `second-brain-mcp/`.
+- `api/mcp.js` is the Vercel Function that serves the MCP bundle at `/mcp`. It is the only file in `api/`.
+- `second-brain-mcp/` is the MCP server. It is a separate npm package with its own CLAUDE.md and tests; this project's Vercel deployment serves it. It never imports from `src/`; it reads the registry through a generated snapshot, so after changing `sections.ts` run `npm run registry` in `second-brain-mcp/`.
 
 ## Dependency direction (enforced by convention)
 

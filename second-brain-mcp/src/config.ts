@@ -67,13 +67,15 @@ function finishSupabase(env: NodeJS.ProcessEnv, supabaseUrl: string, publishable
   return { supabaseUrl, publishableKey, consoleUrl }
 }
 
-/** Settings for the remote (HTTP) face: callers bring their own Supabase sign-in, so no bots or project list. */
+/** Settings for the remote (HTTP) face: callers bring their own Supabase sign-in, so no bots or project list. Hosted with the console, its VITE_ settings stand in. */
 export function readSupabaseConfig(env: NodeJS.ProcessEnv = process.env): SupabaseConfig {
-  const { problems, need } = reader(env)
+  const withConsole = { ...env }
+  for (const name of ['SUPABASE_URL', 'SUPABASE_PUBLISHABLE_KEY']) withConsole[name] = env[name]?.trim() || env[`VITE_${name}`]
+  const { problems, need } = reader(withConsole)
   const supabaseUrl = need('SUPABASE_URL').replace(/\/+$/, '')
   const publishableKey = need('SUPABASE_PUBLISHABLE_KEY')
   if (problems.length) throw new ConfigError(`second-brain-mcp is not configured:\n- ${problems.join('\n- ')}`)
-  return finishSupabase(env, supabaseUrl, publishableKey)
+  return finishSupabase(withConsole, supabaseUrl, publishableKey)
 }
 
 /** Settings for the local (stdio) face: the repo's projects and a bot login for each. */

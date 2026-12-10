@@ -1,8 +1,10 @@
-// Mock AuthService: auto-signs-in a demo user on first visit and accepts any valid-looking credentials.
+// Mock AuthService: auto-signs-in a demo user on first visit, accepts any valid-looking credentials, and keeps MCP tokens in localStorage.
 import { displayNameFromEmail } from '@/lib/auth/displayName'
-import type { AuthService, Session, User } from '@/lib/auth/types'
+import { checkMcpTokenInput, daysFromNow, generateMcpToken } from '@/lib/auth/mcpToken'
+import type { AuthService, McpToken, Session, User } from '@/lib/auth/types'
 
 const STORAGE_KEY = 'botai-console:session'
+const TOKENS_KEY = 'botai-console:mcp-tokens'
 const SIGNED_OUT = 'signed-out'
 
 const DEMO_USER: User = { id: 'demo-user', email: 'demo@botai.example', name: 'Demo Marketer' }
@@ -22,6 +24,23 @@ function write(value: string) {
     localStorage.setItem(STORAGE_KEY, value)
   } catch {
     // Storage blocked: the session lives in memory only.
+  }
+}
+
+// Demo tokens only list in the console; no MCP server accepts them.
+function readTokens(): McpToken[] {
+  try {
+    return JSON.parse(localStorage.getItem(TOKENS_KEY) ?? '[]') as McpToken[]
+  } catch {
+    return []
+  }
+}
+
+function writeTokens(tokens: McpToken[]) {
+  try {
+    localStorage.setItem(TOKENS_KEY, JSON.stringify(tokens))
+  } catch {
+    // Storage blocked: tokens are not kept.
   }
 }
 
@@ -91,6 +110,25 @@ export function createMockAuth(): AuthService {
     onChange(callback) {
       listeners.add(callback)
       return () => listeners.delete(callback)
+    },
+
+    async listMcpTokens() {
+      await wait(100)
+      return readTokens()
+    },
+
+    async createMcpToken(name, days) {
+      await wait()
+      const clean = checkMcpTokenInput(name, days)
+      const { secret, prefix } = await generateMcpToken()
+      const token: McpToken = { id: crypto.randomUUID(), name: clean, prefix, scope: 'read', createdAt: new Date().toISOString(), expiresAt: daysFromNow(days), lastUsedAt: null }
+      writeTokens([token, ...readTokens()])
+      return { ...token, secret }
+    },
+
+    async revokeMcpToken(id) {
+      await wait(100)
+      writeTokens(readTokens().filter((t) => t.id !== id))
     },
   }
 }

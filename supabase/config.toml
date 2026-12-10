@@ -404,6 +404,10 @@ deno_version = 2
 [functions.brain]
 verify_jwt = true
 
+# Callers hold an MCP token, not a user JWT; the function checks the publishable key and the token itself.
+[functions.mcp-auth]
+verify_jwt = false
+
 [analytics]
 enabled = true
 port = 54327

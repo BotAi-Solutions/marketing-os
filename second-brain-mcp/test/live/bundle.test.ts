@@ -18,8 +18,8 @@ let client: Client
 
 before(async () => {
   execFileSync(process.execPath, [path.join(ROOT, 'scripts/build.mjs')], { stdio: 'pipe' })
-  // Imported through api/mcp.js, the file Vercel serves, so its re-export is covered too.
-  const { default: handler } = (await import(pathToFileURL(path.join(ROOT, 'api/mcp.js')).href)) as { default: HttpApp }
+  // Imported through the console's api/mcp.js, the file Vercel serves, so its re-export is covered too.
+  const { default: handler } = (await import(pathToFileURL(path.join(ROOT, '../api/mcp.js')).href)) as { default: HttpApp }
   server = await serveNode(handler, 0)
 
   const db = createClient(process.env.SUPABASE_URL ?? '', process.env.SUPABASE_PUBLISHABLE_KEY ?? '', { auth: { persistSession: false, autoRefreshToken: false } })

@@ -1,4 +1,4 @@
-// Route table: public login and set-password, then auth-guarded shell with dashboard, generic section list and record pages.
+// Route table: public login and set-password, then auth-guarded shell with dashboard, MCP access, generic section list and record pages.
 import { createBrowserRouter } from 'react-router'
 import { RequireAuth } from '@/app/RequireAuth'
 import { AppShell } from '@/components/layout/AppShell'
@@ -31,6 +31,7 @@ export const router = createBrowserRouter([
             errorElement: <RouteError />,
             children: [
               { index: true, lazy: () => import('@/pages/Dashboard').then((m) => ({ Component: m.Dashboard })) },
+              { path: 'settings/mcp', lazy: () => import('@/pages/McpAccess').then((m) => ({ Component: m.McpAccess })) },
               { path: ':sectionKey', lazy: () => import('@/pages/SectionPage').then((m) => ({ Component: m.SectionRoute })) },
               {
                 path: ':sectionKey/:recordId',

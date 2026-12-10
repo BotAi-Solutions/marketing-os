@@ -1,7 +1,7 @@
 // Unit tests for settings: per-repo project lists, bot logins, and refusing keys that bypass row-level security.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { botEnvName, ConfigError, readConfig } from '../../src/config.ts'
+import { botEnvName, ConfigError, readConfig, readSupabaseConfig } from '../../src/config.ts'
 
 const base = {
   SUPABASE_URL: 'https://abc.supabase.co',
@@ -36,4 +36,12 @@ test('secret and service-role keys are refused', () => {
 
 test('the Supabase URL must be an https project URL', () => {
   assert.throws(() => readConfig({ ...base, SUPABASE_URL: 'http://evil.example.com' }), /SUPABASE_URL/)
+})
+
+test('the remote face falls back to the console build settings', () => {
+  const config = readSupabaseConfig({ VITE_SUPABASE_URL: 'https://abc.supabase.co/', VITE_SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_vite' })
+  assert.equal(config.supabaseUrl, 'https://abc.supabase.co')
+  assert.equal(config.publishableKey, 'sb_publishable_vite')
+  assert.equal(readSupabaseConfig({ ...base, VITE_SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_vite' }).publishableKey, 'sb_publishable_test', 'its own settings win')
+  assert.throws(() => readSupabaseConfig({ VITE_SUPABASE_URL: 'https://abc.supabase.co', VITE_SUPABASE_PUBLISHABLE_KEY: 'sb_secret_abc' }), ConfigError)
 })

@@ -1,5 +1,5 @@
-// Navigation built from the registry groups, with the workspace switcher on top and the user menu (theme, reset demo data, sign out) below.
-import { ChevronsUpDown, LayoutDashboard, LogOut, Monitor, Moon, RotateCcw, Sun } from 'lucide-react'
+// Navigation built from the registry groups, with the workspace switcher on top and the user menu (MCP access, theme, reset demo data, sign out) below.
+import { ChevronsUpDown, LayoutDashboard, LogOut, Monitor, Moon, Plug, RotateCcw, Sun } from 'lucide-react'
 import { useState } from 'react'
 import { NavLink, useNavigate } from 'react-router'
 import { toast } from 'sonner'
@@ -75,13 +75,13 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
         ))}
       </nav>
       <div className="shrink-0 border-t border-sidebar-border p-2">
-        <UserMenu />
+        <UserMenu onNavigate={onNavigate} />
       </div>
     </div>
   )
 }
 
-function UserMenu() {
+function UserMenu({ onNavigate }: { onNavigate?: () => void }) {
   const { session, signOut } = useAuth()
   const { theme, setTheme } = useTheme()
   const navigate = useNavigate()
@@ -110,6 +110,15 @@ function UserMenu() {
           <ChevronsUpDown className="size-4 text-sidebar-foreground/50" aria-hidden />
         </DropdownMenuTrigger>
         <DropdownMenuContent side="top" align="start" className="w-(--radix-dropdown-menu-trigger-width) min-w-56">
+          <DropdownMenuItem
+            onSelect={() => {
+              onNavigate?.()
+              navigate('/settings/mcp')
+            }}
+          >
+            <Plug /> MCP access
+          </DropdownMenuItem>
+          <DropdownMenuSeparator />
           <DropdownMenuLabel>Theme</DropdownMenuLabel>
           <DropdownMenuRadioGroup value={theme} onValueChange={(v) => setTheme(v as Theme)}>
             <DropdownMenuRadioItem value="light">
