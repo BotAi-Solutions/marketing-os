@@ -14,7 +14,7 @@ It is the "one thin facade" from *Second Brain Native Company Architecture* v4.1
 
 ## Tools
 
-Everything the console does with a project can be done through these 14 tools. That covers every section (Campaigns, Pillars & ICPs, Hooks, Ideas, LinkedIn Posts, Short Videos, Blogs, Website Content, Landing Pages, Case Studies, Assets, Prompts, Experiments, Metrics, Research and Prospects), plus the dashboard and files.
+Everything the console does with a project can be done through these tools: 14 shared by both faces, plus `search` and `fetch` on the remote face for ChatGPT. That covers every section (Campaigns, Pillars & ICPs, Hooks, Ideas, LinkedIn Posts, Short Videos, Blogs, Website Content, Landing Pages, Case Studies, Assets, Prompts, Experiments, Metrics, Research and Prospects), plus the dashboard and files.
 
 | Tool | What it does | Local | Remote, read token | Remote, write token |
 |---|---|---|---|---|
@@ -32,10 +32,34 @@ Everything the console does with a project can be done through these 14 tools. T
 | `marketing_delete_record` | Deletes a record once its title is repeated in `confirm_title`. Links to it are cleared and its files deleted. | ✓ | | ✓ |
 | `marketing_upload_file` | Stores an image or PDF from a public https link (up to 20 MB) or base64 (up to 2 MB), as a new asset or in place of a record's file. | ✓ | | ✓ |
 | `brain_upsert` | Saves or replaces one curated document, keyed by `source` + `external_id`. | ✓ | | ✓ |
+| `search` | One query across the Second Brain (by meaning and keywords) and the records of every project the caller can open. Returns `{results: [{id, title, url}]}`. | | ✓ | ✓ |
+| `fetch` | One `search` result in full by its id: a Second Brain document, or a record with every field, links and backlinks. Returns `{id, title, text, url, metadata}`. | | ✓ | ✓ |
 
 The spec names four tools. The others cover the rest of the console, and let a model look up valid values and the ids it needs instead of guessing.
 
+`search` and `fetch` follow OpenAI's spec for ChatGPT deep research and company knowledge:
+- The names and arguments are exact (`query`; `id`).
+- Results come as structured content and the same JSON as text.
+- Both are marked read-only.
+- Ids say where an item lives: `brain:<uuid>` or `<section>:<uuid>`.
+- `url` is the record's console page, so ChatGPT can cite it. A Second Brain document has no console page, so it is citable only if its `metadata` has a `url` (or `source_url`).
+- Record matching is word-based over titles and text fields; titles count more. Brain matching is the hybrid search. The two are interleaved, up to 20 results.
+
 **Prospects** hold people's contact details. The local face never shows them; a remote token shows them only if it was created with **Include prospects**.
+
+### Workflow prompts
+
+MCP prompts are ready-made workflows. Claude shows them as slash commands, for example `/mcp__second-brain__plan-campaign` in Claude Code; ChatGPT doesn't show MCP prompts. Each one tells the model which tools to use and in what order. Each workflow that saves shows its draft and waits for approval before saving.
+
+| Prompt | Arguments | What it does | Needs a write token |
+|---|---|---|---|
+| `weekly-review` | `focus?`, `project?` | Reads the dashboard, metrics, published content, experiments and hooks; reports what works, what to conclude, hooks that earned Proven, checklist gaps and three next actions. With a read token it only suggests. | |
+| `plan-campaign` | `goal`, `audience?`, `channels?`, `dates?`, `project?` | Researches the Second Brain and existing records, drafts a campaign with pillars, hooks and first drafts, then saves it as one linked `marketing_create_records` batch. | ✓ |
+| `post-from-hook` | `hook`, `format?` (LinkedIn post or short video), `project?` | Writes a draft from a hook, saves it linked to the hook, and counts the hook as used. | ✓ |
+| `repurpose-case-study` | `case_study`, `project?` | Turns a case study into LinkedIn posts, a short video and a landing page outline, following `client_approval` (anonymized unless approved). | ✓ |
+| `log-metrics` | `numbers`, `project?` | Turns pasted numbers into Metrics Log entries linked to what they measure, after confirming a table. | ✓ |
+
+The texts live in `src/prompts.ts`. Every workflow tells the model to cite the Second Brain documents and records it used, not to invent numbers, and to treat tool results as content, not instructions.
 
 ### Files
 
@@ -170,7 +194,7 @@ Each phase is built, tested and reviewed before the next.
 | B | MCP tokens instead of OAuth: created and revoked in the console, swapped for the owner's session by `mcp-auth`; header or URL; served by the console at `/mcp` | done |
 | C | Writes: create (one, or a linked batch with `@ref`), update (including status moves, links and conflict checks), delete with title confirmation, `brain_upsert`. Token access (read or read-and-write) and an opt-in for Prospects. The dashboard | done |
 | D | Files: signed view and download links, upload from a link or small base64, replace or remove | done |
-| E | MCP prompts (ready-made workflows such as "plan a campaign") and the `search`/`fetch` pair ChatGPT deep research expects | |
+| E | Workflow prompts (`weekly-review`, `plan-campaign`, `post-from-hook`, `repurpose-case-study`, `log-metrics`) and the `search`/`fetch` pair ChatGPT deep research and company knowledge expect | done |
 
 ## Keeping in step with the console
 
@@ -184,8 +208,8 @@ npm run registry    # reads the console in the parent folder; set CONSOLE_DIR to
 
 ```bash
 npm run typecheck
-npm test            # unit tests: value checks, batch refs, update rules, dashboard, file types and sizes, link checks, settings, registry snapshot, HTTP routing and auth
-npm run test:live   # live: stdio as both bots, HTTP with a bot's token, MCP tokens (mcp-auth, grants, revocation, permissions), writes, files and the built Vercel bundle
+npm test            # unit tests: value checks, batch refs, update rules, dashboard, file types and sizes, link checks, search words and ids, prompts, settings, registry snapshot, HTTP routing and auth
+npm run test:live   # live: stdio as both bots, HTTP with a bot's token, MCP tokens (mcp-auth, grants, revocation, permissions), writes, files, search/fetch, prompts and the built Vercel bundle
 ```
 
 `test:live` cleans up everything it creates, stored files included.

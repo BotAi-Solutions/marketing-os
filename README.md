@@ -274,9 +274,10 @@ The MCP server lives in `second-brain-mcp/` in this repo. It is a separate npm p
   - **Permissions.** Each token is **Read only** or **Read and write**, and may **include prospects**. Only read-and-write tokens get the tools that change data; Prospects stay hidden unless the token includes them.
   - **Who it runs as.** The `mcp-auth` Edge Function swaps a token for a session of its owner, so every call runs as that person under row-level security.
   - **Revoking.** Deleting a token in the console cuts the app off within a minute.
-- **Tools:** everything the console does, in 14 tools (see its README for details):
+- **Tools:** everything the console does, in 14 tools, plus `search` and `fetch` on the remote face for ChatGPT deep research (see its README for details):
   - **Read:** `list_projects`, `brain_search`, `marketing_dashboard`, `marketing_list_sections`, `marketing_list_records`, `marketing_get_record`, `marketing_describe_section`, `marketing_get_file_link`.
   - **Write** (read-and-write tokens and the local face): `marketing_create_record`, `marketing_create_records` (a linked set in one call), `marketing_update_record`, `marketing_delete_record` (with title confirmation), `marketing_upload_file` (images and PDFs from a link or base64), `brain_upsert`.
+  - **Workflow prompts** (slash commands in Claude): `weekly-review` for every token; `plan-campaign`, `post-from-hook`, `repurpose-case-study` and `log-metrics` for read-and-write tokens.
 - **Registry changes:** after changing `src/lib/schema/sections.ts`, run `npm run registry` in `second-brain-mcp/` so its field checks match.
 
 ### MCP token exchange (`mcp-auth` Edge Function)

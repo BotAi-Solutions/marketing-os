@@ -72,6 +72,7 @@ test('a session token gets the read tools and no write tools', async () => {
   const { tools } = await client.listTools()
   assert.deepEqual(tools.map((t) => t.name).sort(), [
     'brain_search',
+    'fetch',
     'list_projects',
     'marketing_dashboard',
     'marketing_describe_section',
@@ -79,6 +80,7 @@ test('a session token gets the read tools and no write tools', async () => {
     'marketing_get_record',
     'marketing_list_records',
     'marketing_list_sections',
+    'search',
   ])
   assert.ok(tools.every((t) => t.annotations?.readOnlyHint === true))
 })

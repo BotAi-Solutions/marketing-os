@@ -1,6 +1,6 @@
 {
   "name": "second-brain-mcp",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "private": true,
   "description": "MCP server for the BotAI Second Brain and Marketing OS: stdio for AI coding sessions (as project bots) and Streamable HTTP for remote clients (as the signed-in user).",
   "type": "module",
