@@ -180,3 +180,55 @@ The `.env` already holds `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY`
 4. **Swap data (done, live).** `src/lib/data/index.ts` exports `createSupabaseRepository()`. Switch it back to `createMockRepository()` for the offline demo. Nothing under `components/` or `pages/` changes.
 
 Out of scope for phase 1: real auth, file uploads (assets keep a `link`), Notion import, scheduling and automation, AI generation, multi-user.
+
+## Second Brain API (`brain` Edge Function)
+
+`supabase/functions/brain/` is the one server piece that holds a secret, the Gemini key. MCP servers and `brain:sync` scripts call it to search and save curated context.
+
+### Calling it
+
+Every call sends a signed-in user's access token in `Authorization: Bearer …` and the publishable key in `apikey`. The caller can be a person or a project's bot user. The function queries as that user, so RLS keeps every call inside the projects they belong to. A project they aren't in reads as 404. `project` is a slug such as `kareernxt`, or the project's id.
+
+| Call | Body | Returns |
+| --- | --- | --- |
+| `GET /functions/v1/brain` | none | The caller's email, their projects, and `mode` (`keyword` or `hybrid`) |
+| `POST /functions/v1/brain/search` | `{ project, query, source?, doc_types?, match_count? }` (1–50, default 10) | `{ mode, results }` from `hybrid_search_brain`, plus a `warning` if embedding the query failed and results fell back to keywords |
+| `POST /functions/v1/brain/upsert` | `{ project, documents: [{ source, doc_type, external_id, title, content, metadata? }] }` (up to 100), or one document's fields at the top level | `{ saved, embedded, documents: [{ id, external_id, has_vector, … }] }` |
+| `POST /functions/v1/brain/embed-missing` | `{ project, limit? }` (1–100, default 25) | `{ embedded, remaining }`. Repeat until `remaining` is 0 |
+
+**How upsert behaves:**
+- **Matching:** documents are matched on `(project, source, external_id)`, so repeating a sync never creates duplicates.
+- **Replacing:** `title`, `content` and `metadata` are replaced on every upsert.
+- **Re-embedding:** only new or changed text is re-embedded, compared using `content_hash`.
+- **When embedding fails:** documents are still saved, keyword-searchable, with a `warning`.
+
+### Keyword-only until there is a Gemini key
+
+With no `GEMINI_API_KEY` secret set, documents are saved without vectors and search uses keywords only. To turn on hybrid search:
+1. Set the key:
+   ```sh
+   npx supabase secrets set GEMINI_API_KEY=<key> --remote=llcywujnkajyceholvfl --yes
+   ```
+2. Call `embed-missing` for each project until `remaining` is 0.
+
+No code changes are needed. Vectors are `gemini-embedding-2` at 768 dimensions. Documents use Google's `title: … | text: …` input format and queries use `task: search result | query: …`.
+
+### Bot users
+
+Each project has one bot user that machines sign in as: `brain-bot+botai-services@botaisolutions.com` and `brain-bot+kareernxt@botaisolutions.com`. Each is an `editor` of its own project only, so RLS confines it to that project. Their passwords are in `.env` (`BRAIN_BOT_*`, see `.env.example`).
+
+An MCP server or sync script works like this:
+1. Signs in with `supabase.auth.signInWithPassword` using the publishable key.
+2. Calls this function with the session's access token.
+3. Reads and writes records through supabase-js under the same RLS.
+
+To add a bot for a new project: create the user in the dashboard (Authentication → Add user, auto-confirm), then insert a `project_members` row with `role = 'editor'`.
+
+### Deploying and testing
+
+- **Deploy (live since 2026-12-10):** `npx supabase functions deploy brain --remote=llcywujnkajyceholvfl --use-api --yes` with `SUPABASE_ACCESS_TOKEN` exported. The token must belong to the account that owns the project. `verify_jwt` stays on (`supabase/config.toml`), and `withSupabase({ auth: 'user' })` from `@supabase/server` also rejects API keys used in place of a user token.
+- **Unit tests:** `deno test --allow-env supabase/functions/tests/brain-test.ts`. They cover validation, the `content_hash` match with Postgres, and the Gemini request format against a fake `fetch`.
+- **Without a local Deno:** run the tests through Docker:
+  ```sh
+  docker run --rm -v "$PWD/supabase/functions:/fn" -w /fn denoland/deno deno test --allow-env tests/brain-test.ts
+  ```
