@@ -4,7 +4,7 @@
       "type": "stdio",
       "command": "node",
       "args": [
-        "${SECOND_BRAIN_MCP_DIR:-/Users/akash/Documents/botai/second-brain-mcp}/src/index.ts"
+        "${CLAUDE_PROJECT_DIR:-.}/second-brain-mcp/src/index.ts"
       ],
       "env": {
         "SECOND_BRAIN_PROJECTS": "botai-services,kareernxt"

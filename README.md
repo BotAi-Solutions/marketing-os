@@ -248,14 +248,18 @@ An MCP server or sync script works like this:
 
 To add a bot for a new project: create the user in the dashboard (Authentication → Add user, auto-confirm), then insert a `project_members` row with `role = 'editor'`.
 
-### MCP server for AI sessions (`second-brain-mcp`)
+### MCP server (`second-brain-mcp/`)
 
-AI coding sessions reach the Second Brain and Marketing OS records through `second-brain-mcp`, a sibling folder at `/Users/akash/Documents/botai/second-brain-mcp`.
+The MCP server lives in `second-brain-mcp/` in this repo. It is a separate npm package with its own README, tests and Vercel project, and is not part of the Vite build. It has two faces:
 
-- **Tools:** `brain_search`, `brain_upsert`, `marketing_list_records`, `marketing_describe_section` and `marketing_create_record`.
-- **Access:** each call runs as the project's bot under row-level security, the same as above.
-- **Registration:** each repo registers the server in `.mcp.json` with the projects it may use (`SECOND_BRAIN_PROJECTS`). This repo's file allows both projects.
-- **Registry changes:** after changing `src/lib/schema/sections.ts`, run `npm run registry` in `second-brain-mcp` so its field checks match.
+- **Local (stdio)**, for AI coding sessions:
+  - Each call runs as the project's bot under row-level security, the same as above.
+  - This repo's `.mcp.json` registers it with both projects (`SECOND_BRAIN_PROJECTS`).
+- **Remote (HTTP at `/mcp`)**, for ChatGPT, Claude and other MCP clients:
+  - Each call runs as the signed-in person, with their own Supabase access token.
+  - It is hosted as its own Vercel project with Root Directory `second-brain-mcp`.
+- **Tools:** `list_projects`, `brain_search`, `marketing_list_sections`, `marketing_list_records`, `marketing_get_record` and `marketing_describe_section`. The local face also has `brain_upsert` and `marketing_create_record`. Remote writes, files and OAuth sign-in come in later phases (see its README).
+- **Registry changes:** after changing `src/lib/schema/sections.ts`, run `npm run registry` in `second-brain-mcp/` so its field checks match.
 
 ### Deploying and testing
 

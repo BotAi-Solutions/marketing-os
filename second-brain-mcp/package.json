@@ -1,0 +1,30 @@
+{
+  "name": "second-brain-mcp",
+  "version": "0.2.0",
+  "private": true,
+  "description": "MCP server for the BotAI Second Brain and Marketing OS: stdio for AI coding sessions (as project bots) and Streamable HTTP for remote clients (as the signed-in user).",
+  "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/server": "^2.5.0",
+    "@supabase/supabase-js": "^2.120.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@modelcontextprotocol/client": "^2.5.0",
+    "@types/node": "^26.6.11",
+    "esbuild": "^0.28.2",
+    "typescript": "^7.0.2"
+  },
+  "scripts": {
+    "start": "node src/index.ts",
+    "serve": "node src/serve-http.ts",
+    "build": "node scripts/build.mjs",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "node --test 'test/unit/**/*.test.ts'",
+    "test:live": "node --test --test-concurrency=1 'test/live/**/*.test.ts'",
+    "registry": "node scripts/export-registry.mjs"
+  }
+}

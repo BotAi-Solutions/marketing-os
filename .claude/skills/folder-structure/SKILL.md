@@ -33,6 +33,10 @@ src/
 └── styles/globals.css      # Design tokens (see design-system skill)
 ```
 
+Beside `src/` at the repo root:
+- `supabase/` holds migrations, SQL checks and Edge Functions.
+- `second-brain-mcp/` is the MCP server. It is a separate npm package with its own CLAUDE.md, tests and Vercel project. It never imports from `src/`; it reads the registry through a generated snapshot, so after changing `sections.ts` run `npm run registry` in `second-brain-mcp/`.
+
 ## Dependency direction (enforced by convention)
 
 ```
