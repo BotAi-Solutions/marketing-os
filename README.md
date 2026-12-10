@@ -20,6 +20,8 @@ npm run build      # type-check + production build
 npm run lint       # oxlint
 ```
 
+**Hosting:** Vercel (Vite preset), live at https://marketing-os-taupe-psi.vercel.app. `vercel.json` sends every path except real files and `/assets/*` to `index.html`, so a refresh or a shared link like `/login` or `/hooks/<id>` opens the app instead of a 404.
+
 Sign in with a Supabase account that an admin has added to at least one project (see Phase 2 below). Records live in Supabase. For a fully offline demo, switch `src/lib/auth/index.ts` back to `createMockAuth()` and `src/lib/data/index.ts` back to `createMockRepository()`: a demo user is signed in automatically and belongs to both projects, data lives in `localStorage` per project, and **Reset demo data** in the user menu restores the samples.
 
 ## Architecture
