@@ -2,6 +2,6 @@
 import type { Repository } from '@/lib/data/repository'
 import { createSupabaseRepository } from '@/lib/data/supabaseRepository'
 
-export type { LookupItem, Project, Repository, Row } from '@/lib/data/repository'
+export type { FileRef, LookupItem, Project, Repository, Row } from '@/lib/data/repository'
 
 export const repository: Repository = createSupabaseRepository()

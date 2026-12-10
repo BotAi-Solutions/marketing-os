@@ -1,6 +1,6 @@
 // Registry lookups and field helpers shared by the data layer and the UI.
 import { sections } from '@/lib/schema/sections'
-import type { FieldDef, FieldGroup, FieldValue, Row, SectionDef, SectionGroup, SelectField } from '@/lib/schema/types'
+import type { FieldDef, FieldGroup, FieldValue, FileField, FileRef, Row, SectionDef, SectionGroup, SelectField } from '@/lib/schema/types'
 
 export * from '@/lib/schema/types'
 export { sections, CONTENT_FLOW, CONTENT_DONE } from '@/lib/schema/sections'
@@ -59,6 +59,19 @@ export function defaultValue(field: FieldDef): FieldValue {
     default:
       return null
   }
+}
+
+export function isFileRef(value: unknown): value is FileRef {
+  return typeof value === 'object' && value !== null && !Array.isArray(value) && typeof (value as FileRef).path === 'string'
+}
+
+export function fileFieldsOf(section: SectionDef): FileField[] {
+  return section.fields.filter((f): f is FileField => f.type === 'file')
+}
+
+// Storage paths a row's file fields point at.
+export function filePathsOf(section: SectionDef, row: Partial<Row>): string[] {
+  return fileFieldsOf(section).flatMap((f) => (isFileRef(row[f.name]) ? [(row[f.name] as FileRef).path] : []))
 }
 
 // Fields a user can write (formulas are computed, never stored).

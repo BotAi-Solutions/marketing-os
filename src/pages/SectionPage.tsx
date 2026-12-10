@@ -1,10 +1,12 @@
-// One list page for all 15 sections: header, search/filter toolbar, and table or board view; records open as full pages.
-import { Columns3, Plus, Search, TableProperties } from 'lucide-react'
+// One list page for all sections: header, search/filter toolbar, and table, board or gallery view; records open as full pages.
+import { Columns3, LayoutGrid, Plus, Search, TableProperties } from 'lucide-react'
 import { useState } from 'react'
 import { Navigate, useNavigate, useParams, useSearchParams } from 'react-router'
 import { toast } from 'sonner'
 import { DataTable } from '@/components/data/DataTable'
+import { FileGallery } from '@/components/data/FileGallery'
 import { KanbanBoard } from '@/components/data/KanbanBoard'
+import { UploadButton, UploadDropZone } from '@/components/data/UploadControls'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { SectionIcon } from '@/components/shared/SectionIcon'
 import { EmptyState, ErrorState, TableSkeleton } from '@/components/shared/States'
@@ -12,13 +14,15 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
+import { useGalleryUpload } from '@/hooks/useGalleryUpload'
 import { usePersistentState } from '@/hooks/usePersistentState'
 import { useRows, useSaveRow } from '@/hooks/useRecords'
 import { getSection, statusFieldOf, type SectionDef } from '@/lib/schema'
 import { NotFound } from '@/pages/NotFound'
 
 const ALL = '__all__'
-const VIEWS = ['table', 'board'] as const
+const VIEWS = ['gallery', 'table', 'board'] as const
+type View = (typeof VIEWS)[number]
 
 // Route entry: resolves the registry entry and remounts the page when the section changes.
 export function SectionRoute() {
@@ -33,12 +37,15 @@ function SectionPage({ section }: { section: SectionDef }) {
   const save = useSaveRow(section.key)
   const [params] = useSearchParams()
   const navigate = useNavigate()
-  const [view, setView] = usePersistentState(`botai-console:view:${section.key}`, 'table', VIEWS)
+  const gallery = useGalleryUpload(section)
+  const [view, setView] = usePersistentState<View>(`botai-console:view:${section.key}`, section.gallery ? 'gallery' : 'table', VIEWS)
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState(ALL)
 
   const status = statusFieldOf(section)
-  const activeView = section.board && status ? view : 'table'
+  const views = VIEWS.filter((v) => v === 'table' || (v === 'board' ? section.board && status : gallery.enabled))
+  const activeView = views.includes(view) ? view : views[0]
+  const filterByStatus = Boolean(status) && activeView !== 'board'
   // Old drawer links (?record=<id>) redirect to the record page.
   const legacyRecord = params.get('record')
 
@@ -46,9 +53,10 @@ function SectionPage({ section }: { section: SectionDef }) {
   const filtered = (rows ?? []).filter(
     (row) =>
       (!query || row.title.toLowerCase().includes(query)) &&
-      (activeView === 'board' || !status || statusFilter === ALL || row[status.name] === statusFilter),
+      (!filterByStatus || !status || statusFilter === ALL || row[status.name] === statusFilter),
   )
-  const filtersActive = Boolean(query) || (activeView === 'table' && statusFilter !== ALL)
+  const filtersActive = Boolean(query) || (filterByStatus && statusFilter !== ALL)
+  const onFiles = (files: File[]) => void gallery.upload(files)
 
   const openRecord = (id: string) => navigate(`/${section.key}/${id}`)
 
@@ -64,10 +72,69 @@ function SectionPage({ section }: { section: SectionDef }) {
   if (legacyRecord) return <Navigate to={`/${section.key}/${legacyRecord}`} replace />
 
   const newButton = (
-    <Button onClick={() => openRecord('new')}>
+    <Button variant={gallery.enabled ? 'outline' : 'default'} onClick={() => openRecord('new')}>
       <Plus />
       New {section.singular}
     </Button>
+  )
+  const actions = gallery.enabled ? (
+    <>
+      {newButton}
+      <UploadButton accept={gallery.accept} onFiles={onFiles} />
+    </>
+  ) : (
+    newButton
+  )
+
+  const content = isPending ? (
+    <TableSkeleton />
+  ) : error ? (
+    <ErrorState message={error.message} onRetry={() => void refetch()} />
+  ) : rows.length === 0 && gallery.pending.length === 0 ? (
+    <EmptyState
+      icon={<SectionIcon name={section.icon} className="size-5" />}
+      title={`No ${section.plural} yet`}
+      description={gallery.enabled ? `Drop files here or upload them. ${section.description}` : section.description}
+      action={
+        gallery.enabled ? (
+          <div className="flex flex-wrap justify-center gap-2">
+            <UploadButton accept={gallery.accept} onFiles={onFiles} label="Upload files" />
+            <Button variant="outline" onClick={() => openRecord('new')}>
+              <Plus />
+              Add without a file
+            </Button>
+          </div>
+        ) : (
+          <Button onClick={() => openRecord('new')}>
+            <Plus />
+            Create the first one
+          </Button>
+        )
+      }
+    />
+  ) : filtered.length === 0 && filtersActive ? (
+    <EmptyState
+      icon={<Search className="size-5" />}
+      title="No matches"
+      description="Try a different search or status."
+      action={
+        <Button
+          variant="outline"
+          onClick={() => {
+            setSearch('')
+            setStatusFilter(ALL)
+          }}
+        >
+          Clear filters
+        </Button>
+      }
+    />
+  ) : activeView === 'gallery' ? (
+    <FileGallery section={section} rows={filtered} pending={gallery.pending} onOpen={openRecord} />
+  ) : activeView === 'board' ? (
+    <KanbanBoard section={section} rows={filtered} onOpen={openRecord} onMove={moveRow} />
+  ) : (
+    <DataTable section={section} rows={filtered} onOpen={openRecord} />
   )
 
   return (
@@ -76,7 +143,7 @@ function SectionPage({ section }: { section: SectionDef }) {
         title={section.plural}
         description={section.description}
         icon={<SectionIcon name={section.icon} />}
-        actions={newButton}
+        actions={actions}
       />
 
       {rows && rows.length > 0 && (
@@ -92,7 +159,7 @@ function SectionPage({ section }: { section: SectionDef }) {
               className="bg-card pl-8"
             />
           </div>
-          {status && activeView === 'table' && (
+          {status && filterByStatus && (
             <Select value={statusFilter} onValueChange={setStatusFilter}>
               <SelectTrigger className="w-44 bg-card" aria-label={`Filter by ${status.label.toLowerCase()}`}>
                 <SelectValue />
@@ -110,67 +177,43 @@ function SectionPage({ section }: { section: SectionDef }) {
           <span className="text-sm text-muted-foreground tabular-nums">
             {filtered.length} of {rows.length}
           </span>
-          {section.board && status && (
+          {views.length > 1 && (
             <ToggleGroup
               type="single"
               variant="outline"
               value={activeView}
-              onValueChange={(v) => v && setView(v as (typeof VIEWS)[number])}
+              onValueChange={(v) => v && setView(v as View)}
               className="ml-auto"
               aria-label="View"
             >
+              {views.includes('gallery') && (
+                <ToggleGroupItem value="gallery" aria-label="Gallery view">
+                  <LayoutGrid />
+                  <span className="hidden sm:inline">Gallery</span>
+                </ToggleGroupItem>
+              )}
               <ToggleGroupItem value="table" aria-label="Table view">
                 <TableProperties />
                 <span className="hidden sm:inline">Table</span>
               </ToggleGroupItem>
-              <ToggleGroupItem value="board" aria-label="Board view">
-                <Columns3 />
-                <span className="hidden sm:inline">Board</span>
-              </ToggleGroupItem>
+              {views.includes('board') && (
+                <ToggleGroupItem value="board" aria-label="Board view">
+                  <Columns3 />
+                  <span className="hidden sm:inline">Board</span>
+                </ToggleGroupItem>
+              )}
             </ToggleGroup>
           )}
         </div>
       )}
 
-      {isPending ? (
-        <TableSkeleton />
-      ) : error ? (
-        <ErrorState message={error.message} onRetry={() => void refetch()} />
-      ) : rows.length === 0 ? (
-        <EmptyState
-          icon={<SectionIcon name={section.icon} className="size-5" />}
-          title={`No ${section.plural} yet`}
-          description={section.description}
-          action={
-            <Button onClick={() => openRecord('new')}>
-              <Plus />
-              Create the first one
-            </Button>
-          }
-        />
-      ) : filtered.length === 0 && filtersActive ? (
-        <EmptyState
-          icon={<Search className="size-5" />}
-          title="No matches"
-          description="Try a different search or status."
-          action={
-            <Button
-              variant="outline"
-              onClick={() => {
-                setSearch('')
-                setStatusFilter(ALL)
-              }}
-            >
-              Clear filters
-            </Button>
-          }
-        />
-      ) : activeView === 'board' ? (
-        <KanbanBoard section={section} rows={filtered} onOpen={openRecord} onMove={moveRow} />
+      {gallery.enabled ? (
+        <UploadDropZone onFiles={onFiles} label={`Drop files to add them to ${section.plural}`} className="min-h-40">
+          {content}
+        </UploadDropZone>
       ) : (
-        <DataTable section={section} rows={filtered} onOpen={openRecord} />
+        content
       )}
-
     </div>
   )
 }

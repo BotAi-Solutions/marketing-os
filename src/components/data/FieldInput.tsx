@@ -1,6 +1,7 @@
 // Editable control for any registry field type; labels are rendered by the caller.
 import { Copy, Star } from 'lucide-react'
 import { toast } from 'sonner'
+import { FileInput } from '@/components/data/FileInput'
 import { RelationPicker } from '@/components/data/RelationPicker'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -162,6 +163,9 @@ export function FieldInput({ id, labelId, field, value, onChange }: Props) {
 
     case 'relation':
       return <RelationPicker id={id} field={field} value={value} onChange={onChange} />
+
+    case 'file':
+      return <FileInput id={id} field={field} value={value} onChange={onChange} />
 
     case 'formula':
       return (

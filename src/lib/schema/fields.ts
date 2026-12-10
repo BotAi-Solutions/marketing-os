@@ -2,6 +2,7 @@
 import type {
   CheckboxField,
   FieldGroup,
+  FileField,
   FormulaField,
   LongTextField,
   NumberField,
@@ -64,6 +65,14 @@ export const multi = (name: string, options: readonly string[], extra: Extra = {
 })
 
 export const rating = (name: string, extra: Extra = {}): RatingField => ({ type: 'rating', max: 5, ...base(name, extra) })
+
+// One uploaded file (jsonb FileRef) limited to the given MIME types and size.
+export const file = (name: string, accept: readonly string[], maxBytes: number, extra: Extra = {}): FileField => ({
+  type: 'file',
+  accept,
+  maxBytes,
+  ...base(name, extra),
+})
 
 // Single relation stored as `<name>_id`.
 export const one = (name: `${string}_id`, section: string, extra: Extra = {}): RelationField => ({

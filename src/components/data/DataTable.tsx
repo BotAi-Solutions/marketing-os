@@ -4,18 +4,19 @@ import { useMemo, useState } from 'react'
 import { FieldDisplay } from '@/components/data/FieldDisplay'
 import { StatusBadge } from '@/components/data/StatusBadge'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
-import { statusFieldOf, tableFields, type FieldDef, type Row, type SectionDef } from '@/lib/schema'
+import { isFileRef, statusFieldOf, tableFields, type FieldDef, type Row, type SectionDef } from '@/lib/schema'
 import { cn } from '@/lib/utils'
 
 type Sort = { key: string; dir: 'asc' | 'desc' }
 type SortValue = string | number | null
 
-// Comparable value for a cell; select/status sort by option order, relations aren't sortable.
+// Comparable value for a cell; select/status sort by option order, files by name, relations aren't sortable.
 function sortValue(row: Row, key: string, field: FieldDef | undefined): SortValue {
   const v = key === 'title' ? row.title : row[key]
   if (v === null || v === undefined || v === '') return null
   if (field?.type === 'select') return field.options.indexOf(String(v))
   if (field?.type === 'formula') return field.compute(row)
+  if (field?.type === 'file') return isFileRef(v) ? v.name.toLowerCase() : null
   if (typeof v === 'number') return v
   if (typeof v === 'boolean') return v ? 1 : 0
   if (Array.isArray(v)) return v.length ? v.join(', ').toLowerCase() : null

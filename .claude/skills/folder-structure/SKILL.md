@@ -59,6 +59,7 @@ app → pages → components/{data,dashboard,layout,shared} → components/ui
 | Need | Do this |
 |---|---|
 | New field | Add a builder call to the section in `lib/schema/sections.ts` (`text()`, `select()`, `one()`, `many()`, `formula()`…). Add sample values in `seed.ts` |
+| Uploads in a section | Add a `file(name, accept, maxBytes)` field, plus `gallery: { field, defaults }` on the section for the thumbnail grid and multi-file upload. Each new bucket needs a migration with its own project-folder `storage.objects` policies |
 | New section | Append a `SectionDef` to `sections`, add its icon to `IconName` + `SectionIcon`, and seed rows under the same key. The route, sidebar and dashboard update automatically |
 | New preview layout | Add a `PreviewKind` in `types.ts`, a component in `components/preview/`, a case in `RecordPreview.tsx`, then set `preview` on the section |
 | New field type | Extend `FieldDef` in `types.ts`, then handle it in `FieldInput`, `FieldDisplay`, `DataTable.sortValue` and `defaultValue()` |

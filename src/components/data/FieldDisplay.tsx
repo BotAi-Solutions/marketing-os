@@ -1,9 +1,10 @@
 // Read-only rendering of any field value for table cells, board cards and formula outputs.
-import { Check, Star } from 'lucide-react'
+import { Check, FileText, Image as ImageIcon, Star } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { useLookup } from '@/hooks/useRecords'
+import { isPdf } from '@/lib/files'
 import { formatCurrency, formatDate, formatFormula, formatNumber, shortUrl } from '@/lib/format'
-import type { FieldDef, FieldValue, RelationField } from '@/lib/schema'
+import { isFileRef, type FieldDef, type FieldValue, type RelationField } from '@/lib/schema'
 import { cn } from '@/lib/utils'
 
 const Empty = () => <span className="text-muted-foreground">—</span>
@@ -61,6 +62,18 @@ export function FieldDisplay({ field, value }: { field: FieldDef; value: FieldVa
       return <span className="whitespace-nowrap">{formatDate(String(value))}</span>
     case 'rating':
       return <Stars value={Number(value)} max={field.max} />
+    case 'file': {
+      if (!isFileRef(value)) return <Empty />
+      const Icon = isPdf(value) ? FileText : ImageIcon
+      return (
+        <span className="inline-flex max-w-64 min-w-0 items-center gap-1.5">
+          <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+          <span className="truncate" title={value.name}>
+            {value.name}
+          </span>
+        </span>
+      )
+    }
     case 'url':
       return (
         <a

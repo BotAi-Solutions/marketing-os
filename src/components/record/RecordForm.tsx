@@ -8,7 +8,7 @@ import { cn } from '@/lib/utils'
 
 // Wide controls get the full row when the form shows two columns.
 const isWide = (f: FieldDef) =>
-  f.type === 'longtext' || f.type === 'multiselect' || (f.type === 'relation' && f.many)
+  f.type === 'longtext' || f.type === 'multiselect' || f.type === 'file' || (f.type === 'relation' && f.many)
 
 export function RecordForm({ section, editor, formId, onSubmit }: { section: SectionDef; editor: RecordEditor; formId: string; onSubmit: () => void }) {
   const fields = section.fields.filter((f) => f.name !== section.statusField)

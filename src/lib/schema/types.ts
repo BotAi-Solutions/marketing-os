@@ -1,7 +1,10 @@
 // Schema registry types: describe every section and field so UI and data layers stay generic.
 
+/** An uploaded file (Supabase Storage object); `path` starts with the project id, which storage policies check. */
+export type FileRef = { path: string; name: string; type: string; size: number; width?: number | null; height?: number | null }
+
 /** A single stored or computed value on a record. */
-export type FieldValue = string | number | boolean | string[] | null
+export type FieldValue = string | number | boolean | string[] | FileRef | null
 
 /** A generic record; known columns are typed, section fields are looked up via the registry. */
 export type Row = {
@@ -32,6 +35,8 @@ export type SelectField = BaseField & { type: 'select' | 'multiselect'; options:
 export type RatingField = BaseField & { type: 'rating'; max: number }
 /** Single relations are stored as `<name>_id`; many relations as a `string[]` of ids. */
 export type RelationField = BaseField & { type: 'relation'; section: string; many: boolean }
+/** One uploaded file, stored as a jsonb FileRef; `accept` and `maxBytes` mirror the storage bucket's limits. */
+export type FileField = BaseField & { type: 'file'; accept: readonly string[]; maxBytes: number }
 /** Computed on read; `sql` documents the matching Postgres generated column for phase 2. */
 export type FormulaField = BaseField & {
   type: 'formula'
@@ -48,6 +53,7 @@ export type FieldDef =
   | SelectField
   | RatingField
   | RelationField
+  | FileField
   | FormulaField
 
 export type FieldType = FieldDef['type']
@@ -74,7 +80,7 @@ export type IconName =
   | 'Clapperboard'
 
 /** How a record is rendered in the live preview / read view; mapped to a component in the UI layer. */
-export type PreviewKind = 'document' | 'linkedin' | 'shortVideo' | 'article' | 'landing' | 'caseStudy' | 'prompt'
+export type PreviewKind = 'document' | 'linkedin' | 'shortVideo' | 'article' | 'landing' | 'caseStudy' | 'prompt' | 'asset'
 
 /** Read-only list of records in other sections that point at this one (e.g. experiment variants). */
 export type Backlink = { label: string; field: string; sections: readonly string[] }
@@ -98,4 +104,6 @@ export type SectionDef = {
   backlinks?: Backlink[]
   /** Preview layout; defaults to 'document'. */
   preview?: PreviewKind
+  /** Adds a gallery view with drag-and-drop upload: each dropped file becomes a record holding it in `field`. */
+  gallery?: { field: string; defaults?: (file: FileRef) => Partial<Row> }
 }

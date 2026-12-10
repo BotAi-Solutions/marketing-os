@@ -3,6 +3,7 @@ import {
   check,
   date,
   email,
+  file,
   formula,
   long,
   many,
@@ -17,7 +18,14 @@ import {
   text,
   url,
 } from '@/lib/schema/fields'
-import type { SectionDef } from '@/lib/schema/types'
+import type { FileRef, SectionDef } from '@/lib/schema/types'
+
+/** Asset uploads: images and PDF decks up to 20 MB, matching the private `assets` storage bucket. */
+export const ASSET_FILE_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/svg+xml', 'application/pdf'] as const
+export const ASSET_MAX_BYTES = 20 * 1024 * 1024
+
+// Asset type for a freshly uploaded file: PDFs are decks, everything else is an image.
+const assetDefaults = (f: FileRef) => ({ asset_type: f.type === 'application/pdf' ? 'Deck/PDF' : 'Image' })
 
 /** Shared status flow for every content section. */
 export const CONTENT_FLOW = [
@@ -442,20 +450,23 @@ export const sections: SectionDef[] = [
     plural: 'Assets',
     icon: 'Images',
     group: 'Create',
-    description: 'Images, videos, decks and templates, with source and usage rights.',
+    description: 'Images, logos, screenshots and PDF decks in private project storage, with source and usage rights.',
     titleLabel: 'Asset',
     statusField: 'status',
     board: false,
+    preview: 'asset',
+    gallery: { field: 'file', defaults: assetDefaults },
     fields: [
       select('status', ['Draft', 'Approved', 'Archived']),
-      select('asset_type', ['Image', 'Video', 'Logo/Brand', 'Deck/PDF', 'Screenshot', 'Template', 'Testimonial', 'Other'], {
+      file('file', ASSET_FILE_TYPES, ASSET_MAX_BYTES, { help: 'JPG, PNG, WebP, GIF, SVG or PDF, up to 20 MB. Only members of this project can open it.' }),
+      select('asset_type', ['Image', 'Logo/Brand', 'Deck/PDF', 'Screenshot', 'Template', 'Testimonial', 'Other'], {
         table: true,
       }),
       select('source', ['Original', 'AI-generated', 'Stock', 'Client-provided'], { table: true }),
-      select('ai_tool', ['Midjourney', 'DALL-E / GPT Image', 'Flux', 'Runway', 'Veo', 'HeyGen', 'Other'], { label: 'AI tool' }),
+      select('ai_tool', ['Midjourney', 'DALL-E / GPT Image', 'Flux', 'Other'], { label: 'AI tool' }),
       multi('tags', ['Case study', 'LinkedIn', 'Landing page', 'Ad creative', 'Brand'], { table: true }),
       select('usage_rights', ['Internal only', 'Public OK', 'Needs client approval'], { table: true }),
-      url('link', { table: true }),
+      url('link', { label: 'External link', table: true, help: 'For files kept elsewhere, such as Canva, Figma or Drive.' }),
       long('ai_prompt', { label: 'AI prompt', monospace: true }),
     ],
   },

@@ -1,8 +1,11 @@
 // Supabase-backed Repository: one table per section scoped by project_id, with junction tables folded back into id arrays.
 import type { PostgrestError } from '@supabase/supabase-js'
 import type { LookupItem, Project, Repository } from '@/lib/data/repository'
+import { fileRefFor, storagePath } from '@/lib/files'
 import {
   defaultValue,
+  fileFieldsOf,
+  filePathsOf,
   isEditable,
   requireSection,
   type FieldDef,
@@ -17,12 +20,35 @@ type Junction = { field: string; table: string; source: string; target: string }
 
 const notFound = () => new Error('Record not found. It may have been deleted.')
 
+// Private bucket; policies let a user touch only objects under their projects' folders.
+const BUCKET = 'assets'
+const URL_TTL_SECONDS = 60 * 60
+
 // Turns PostgREST errors into messages the UI can show in a toast.
 function fail(error: PostgrestError): never {
   if (error.code === '42501') throw new Error("You're not a member of this project. Ask an admin for access.")
   if (error.code === '23514') throw new Error('One of the values is not an allowed option for its field.')
   if (error.code === '23503') throw new Error('A linked record belongs to another project or no longer exists.')
   throw new Error(error.message)
+}
+
+// Storage errors in words the UI can show; the bucket itself enforces type and size.
+function failStorage(error: { message: string }): never {
+  const message = error.message.toLowerCase()
+  if (message.includes('row-level security') || message.includes('unauthorized')) throw new Error("You're not a member of this project's file storage.")
+  if (message.includes('mime type')) throw new Error('This file type is not allowed. Use JPG, PNG, WebP, GIF, SVG or PDF.')
+  if (message.includes('exceeded the maximum allowed size') || message.includes('payload too large')) throw new Error('The file is larger than 20 MB.')
+  throw new Error(error.message)
+}
+
+const ownPaths = (projectId: string, paths: string[]) => [...new Set(paths)].filter((p) => p.startsWith(`${projectId}/`))
+
+// Deletes files after a successful write; a failure only leaves an orphaned object, so it is logged, not thrown.
+async function removeQuietly(projectId: string, paths: string[]) {
+  const own = ownPaths(projectId, paths)
+  if (!own.length) return
+  const { error } = await supabase.storage.from(BUCKET).remove(own)
+  if (error) console.warn('Could not delete replaced files', error.message)
 }
 
 const isManyRelation = (f: FieldDef): f is RelationField => f.type === 'relation' && f.many
@@ -121,6 +147,19 @@ export function createSupabaseRepository(): Repository {
       const section = requireSection(sectionKey)
       const scalars = scalarsOf(section, values)
       let rowId: string
+      // Files currently referenced by the fields being changed, so replaced ones can be deleted after the update.
+      const touchedFiles = fileFieldsOf(section).filter((f) => f.name in values)
+      let previousPaths: string[] = []
+      if (id !== null && touchedFiles.length) {
+        const { data, error } = await supabase
+          .from(section.table)
+          .select(touchedFiles.map((f) => f.name).join(', '))
+          .eq('project_id', projectId)
+          .eq('id', id)
+          .maybeSingle()
+        if (error) fail(error)
+        previousPaths = data ? filePathsOf(section, data as unknown as Partial<Row>) : []
+      }
 
       if (id === null) {
         const { data, error } = await supabase
@@ -144,20 +183,53 @@ export function createSupabaseRepository(): Repository {
       }
 
       await syncLinks(section, projectId, rowId, values)
+      const kept = new Set(filePathsOf(section, values))
+      await removeQuietly(projectId, previousPaths.filter((p) => !kept.has(p)))
       return fetchOne(section, projectId, rowId)
     },
 
     async remove(projectId, sectionKey, id) {
       const section = requireSection(sectionKey)
-      // Foreign keys null single links and cascade junction rows, so only the row itself is deleted.
+      // Foreign keys null single links and cascade junction rows, so only the row itself is deleted; its files go after.
       const { data, error } = await supabase
         .from(section.table)
         .delete()
         .eq('project_id', projectId)
         .eq('id', id)
-        .select('id')
+        .select(['id', ...fileFieldsOf(section).map((f) => f.name)].join(', '))
       if (error) fail(error)
       if (!data.length) throw notFound()
+      await removeQuietly(projectId, filePathsOf(section, data[0] as unknown as Partial<Row>))
+    },
+
+    async uploadFile(projectId, file) {
+      const path = storagePath(projectId, file.name)
+      const ref = await fileRefFor(path, file)
+      const { error } = await supabase.storage.from(BUCKET).upload(path, file, { contentType: ref.type, cacheControl: '3600', upsert: false })
+      if (error) failStorage(error)
+      return ref
+    },
+
+    async fileUrls(projectId, paths) {
+      const own = ownPaths(projectId, paths)
+      if (!own.length) return {}
+      const { data, error } = await supabase.storage.from(BUCKET).createSignedUrls(own, URL_TTL_SECONDS)
+      if (error) failStorage(error)
+      return Object.fromEntries(data.flatMap((d) => (d.path && d.signedUrl && !d.error ? [[d.path, d.signedUrl] as const] : [])))
+    },
+
+    async downloadUrl(projectId, file) {
+      if (!file.path.startsWith(`${projectId}/`)) throw new Error('This file belongs to another project.')
+      const { data, error } = await supabase.storage.from(BUCKET).createSignedUrl(file.path, 60, { download: file.name })
+      if (error) failStorage(error)
+      return data.signedUrl
+    },
+
+    async removeFiles(projectId, paths) {
+      const own = ownPaths(projectId, paths)
+      if (!own.length) return
+      const { error } = await supabase.storage.from(BUCKET).remove(own)
+      if (error) failStorage(error)
     },
 
     async lookup(projectId, sectionKey): Promise<LookupItem[]> {

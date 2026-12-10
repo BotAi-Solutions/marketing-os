@@ -53,6 +53,7 @@ Sign in with a Supabase account that an admin has added to at least one project 
 | `relation` (single) | `<name>_id: string \| null` | FK in phase 2 |
 | `relation` (many) | `<name>: string[]` of ids | junction table in phase 2 |
 | `formula` | **not stored** | computed on read; `sql` holds the matching generated-column expression |
+| `file` | `{ path, name, type, size, width?, height? } \| null` (`jsonb`) | `accept` MIME types, `maxBytes`; the bytes live in Storage |
 
 Every record also has `id` (uuid), `title`, `created_at` and `updated_at`.
 
@@ -68,6 +69,10 @@ interface Repository {
   save(projectId, sectionKey, id | null, values: Partial<Row>): Promise<Row>  // null = create; partial updates
   remove(projectId, sectionKey, id): Promise<void>                           // clears references elsewhere
   lookup(projectId, sectionKey): Promise<{ id; title }[]>                    // for relation pickers
+  uploadFile(projectId, file): Promise<FileRef>                              // stores the bytes, returns what the record keeps
+  fileUrls(projectId, paths): Promise<Record<path, url>>                     // short-lived URLs for showing files
+  downloadUrl(projectId, file): Promise<string>                              // URL that downloads under the original name
+  removeFiles(projectId, paths): Promise<void>
   resetDemoData?(): Promise<void>                                            // mock only
 }
 ```
@@ -76,7 +81,7 @@ Every record call is scoped to one project (tenant): `botai-services` or `kareer
 
 ### 3. Hooks: the only door into data
 
-`src/hooks/useRecords.ts` provides `useRows`, `useSaveRow` (with optimistic updates and rollback), `useDeleteRow`, `useLookup`, plus `useManyRows` for the dashboard and backlinks, and `useProjects` for memberships. Record hooks read the current project from `useWorkspace()` and key their caches by it, so switching workspaces never shows another project's rows. UI components never touch `localStorage` or the repository directly.
+`src/hooks/useRecords.ts` provides `useRows`, `useSaveRow` (with optimistic updates and rollback), `useDeleteRow`, `useLookup`, plus `useManyRows` for the dashboard and backlinks, and `useProjects` for memberships. File hooks: `useFileUrls` (one batched request per view, URLs reused for 45 minutes), `useUploadFile`, `useDownloadUrl`, `useRemoveFiles` and `useCreateFromFile` (upload plus a new record in one step). Record hooks read the current project from `useWorkspace()` and key their caches by it, so switching workspaces never shows another project's rows. UI components never touch `localStorage` or the repository directly.
 
 `app/providers/WorkspaceProvider.tsx` loads the user's projects and holds the current one (remembered per browser). The **Workspace Switcher** at the top of the sidebar changes it and returns to that project's dashboard.
 
@@ -92,8 +97,19 @@ Clicking a row or board card opens `/<section>/<id>`; **New** opens `/<section>/
 - **Read**: the content as it will ship, plus a Details sidebar with metadata and linked records.
 - The sticky header has a breadcrumb, a status picker, the Edit/Read toggle (remembered), Delete and Save (also ⌘S / Ctrl+S).
 - Unsaved edits are guarded on in-app navigation (a confirm dialog) and on browser reload or close.
-- Each section's `preview` kind in the registry picks the renderer: `linkedin` (feed post with "see more" fold), `shortVideo` (9:16 Reel/Short frame with the on-screen hook, action rail and caption, plus the script with a spoken-length check), `article` (search-result snippet with length checks, then the rendered Markdown `body`), `landing` (browser-framed hero), `caseStudy`, `prompt` (with `{{variables}}` highlighted), or `document` (generic, built from fields).
+- Each section's `preview` kind in the registry picks the renderer: `linkedin` (feed post with "see more" fold), `shortVideo` (9:16 Reel/Short frame with the on-screen hook, action rail and caption, plus the script with a spoken-length check), `article` (search-result snippet with length checks, then the rendered Markdown `body`), `landing` (browser-framed hero), `caseStudy`, `prompt` (with `{{variables}}` highlighted), `asset` (the stored image or PDF at full size with Download and Open), or `document` (generic, built from fields).
 - Markdown is rendered by a small built-in renderer that never injects HTML.
+
+### Gallery sections and file uploads
+
+A section with `gallery: { field, defaults }` in the registry (today: **Assets**) gets a third view, a thumbnail grid, which becomes its default.
+
+- **Upload:** the header **Upload** button takes several files at once, and files dropped anywhere on the list upload too. Each file becomes a new record titled from its file name, with the first status and `defaults(file)` applied (Assets types PDFs as `Deck/PDF` and the rest as `Image`). Three upload at a time, with placeholder cards and one summary toast.
+- **Cards:** each card shows its thumbnail, title, type, size, pixel size and status. Its menu offers Download and Delete. Records without a file show as Link or No file cards.
+- **Editing:** in the record form a `file` field is a drop area with Replace, Download and Remove.
+- **Limits:** Assets accepts JPG, PNG, WebP, GIF, SVG and PDF up to 20 MB, checked in the browser (`fileProblem` in `src/lib/files.ts`) and again by the bucket.
+- **Cleanup:** saving a record deletes any file it no longer points at, and deleting a record deletes its files. Uploads abandoned in an unsaved form are deleted when you leave the page.
+- **Demo mode:** the mock repository keeps uploads in memory as browser blobs, so they last until a reload.
 
 ### Status colors
 
@@ -163,6 +179,14 @@ The `.env` already holds `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY`
      - **Access:** the function runs as the caller, so RLS keeps it inside the caller's projects.
      - **Check:** `supabase/checks/second_brain_search.sql` covers search behaviour.
      - **Switching embedding model:** re-embed every row whose `embedding_model` differs. If the size changes, alter the column and rebuild `brain_documents_embedding_idx`.
+   - **Asset uploads (`…_asset_uploads.sql`):**
+     - **Bucket:** a private Storage bucket `assets` (20 MB per file; JPG, PNG, WebP, GIF, SVG and PDF only).
+     - **Paths:** `<project id>/<random uuid>/<file name>`.
+     - **Access:** `storage.objects` policies let project members read, upload and delete files in their project's folder. Nobody can overwrite a file, and there are no public URLs.
+     - **Display:** the app shows files through signed URLs that last an hour. Downloads use 60-second URLs that keep the original name.
+     - **Records:** `assets.file` holds the file reference, and a check ties its path to the row's own project folder.
+     - **Videos:** video asset types and video-only AI tools were removed; videos live in Short Videos.
+     - **Deleting files:** always go through the Storage API (`repository.removeFiles` or the dashboard). Storage blocks SQL deletes from `storage.objects`.
    - **Access:** RLS on every table, `anon` revoked. A signed-in user reads and writes a row only if they are a member of its project; users cannot add memberships themselves. Approve someone in the SQL editor (takes effect on their next **Check again**, no sign-out):
      ```sql
      insert into public.project_members (project_id, user_id)
@@ -179,7 +203,7 @@ The `.env` already holds `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY`
 3. **Auth (done, live).** `src/lib/auth/supabaseAuth.ts` handles email/password sign-in, password reset emails, and invite/reset links (which route to `/set-password`). There is no sign-up form: add people from the dashboard (Authentication → Users → Invite user), then add them to a project with the SQL above. In the dashboard, set Authentication → URL Configuration → Site URL to the app's URL (e.g. `http://localhost:5174`) so invite and reset links come back to the app.
 4. **Swap data (done, live).** `src/lib/data/index.ts` exports `createSupabaseRepository()`. Switch it back to `createMockRepository()` for the offline demo. Nothing under `components/` or `pages/` changes.
 
-Out of scope for phase 1: real auth, file uploads (assets keep a `link`), Notion import, scheduling and automation, AI generation, multi-user.
+Out of scope for phase 1: real auth, Notion import, scheduling and automation, AI generation, multi-user.
 
 ## Second Brain API (`brain` Edge Function)
 
