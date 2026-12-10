@@ -238,14 +238,16 @@ Every call sends a signed-in user's access token in `Authorization: Bearer …` 
 - **Re-embedding:** only new or changed text is re-embedded, compared using `content_hash`.
 - **When embedding fails:** documents are still saved, keyword-searchable, with a `warning`.
 
-### Keyword-only until there is a Gemini key
+### Hybrid search (Gemini key)
 
-With no `GEMINI_API_KEY` secret set, documents are saved without vectors and search uses keywords only. To turn on hybrid search:
-1. Set the key:
+**On since 2026-12-10.** The `GEMINI_API_KEY` secret is set, so every saved document gets a vector and search is hybrid (keywords and meaning). `GET /functions/v1/brain` reports `mode: "hybrid"`. Without the secret, documents are saved without vectors and search falls back to keywords only.
+
+To set or rotate the key (no redeploy needed):
+1. Set it:
    ```sh
    npx supabase secrets set GEMINI_API_KEY=<key> --remote=llcywujnkajyceholvfl --yes
    ```
-2. Call `embed-missing` for each project until `remaining` is 0.
+2. Call `embed-missing` for each project until `remaining` is 0. This only matters for documents saved while there was no key, or saved with another model.
 
 No code changes are needed. Vectors are `gemini-embedding-2` at 768 dimensions. Documents use Google's `title: … | text: …` input format and queries use `task: search result | query: …`.
 

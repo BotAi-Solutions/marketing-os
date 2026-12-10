@@ -190,4 +190,4 @@ npm run test:live   # live: stdio as both bots, HTTP with a bot's token, MCP tok
 
 `test:live` cleans up everything it creates, stored files included.
 
-Search is keyword-only until the `brain` function has a `GEMINI_API_KEY`. The tools work the same either way.
+Search is hybrid (keywords and meaning, `gemini-embedding-2` vectors) since the `brain` function got its `GEMINI_API_KEY` on 2026-12-10. Without the key it falls back to keywords only, and the tools work the same either way.
